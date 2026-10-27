@@ -17,6 +17,58 @@ Effort: **S** = days, **M** = 1–2 weeks, **L** = 3+ weeks.
 - [ ] **Printable revision pack (S).** Export notes, the formula sheet and top past-paper questions as a PDF.
 - [ ] **Searchable handwriting (M).** Once ink is OCR'd, search across your own margin notes.
 
+## Voice features
+
+- [ ] **A. Voice notes anchored to the material (M).** Record a short voice note attached to a specific slide, card or past-paper question, beside the margin notes. Fits after the core app, around weeks 9–10.
+- [ ] **B. Voice-to-text dictation, Bangla + English (S for v1, L for v2).** Speak and the words appear as typed notes, in Bangla, English or both mixed. Version 2 is a stretch goal or thesis component, and the most research-worthy idea in the project.
+
+### A. Voice notes: details
+
+**User flow**
+
+1. Click the mic button on a margin pad. Recording starts, with a timer and a live waveform.
+2. Click stop. The note appears in the pad as a small playable chip, e.g. "▶ 0:42 · B4 · buys_computer".
+3. Play it back at 1×, 1.5× or 2×. Rename, delete, or drag it to a different slide.
+4. Each note is transcribed automatically, so it's searchable and the AI note checker can review it.
+
+**What sets it apart**
+
+- **Anchoring:** every voice note is tied to an exact slide or card, not a generic recordings list.
+- **Revision playlist:** "play all my voice notes for Decision Trees, in slide order", like a personal podcast for the night before the exam.
+- **Timestamp links:** tapping a sentence in the transcript jumps to that moment in the audio.
+
+**How to build it**
+
+- **Recording:** browser `MediaRecorder` API, saving Opus/WebM audio.
+- **Storage:** object storage (S3 or Supabase Storage), with metadata (card ID, duration, transcript) in Postgres.
+- **Transcription:** a background job running Whisper or a hosted speech-to-text API, so the user never waits.
+- **Search:** transcripts are indexed alongside typed notes, using the same embeddings and RAG pipeline.
+
+### B. Dictation: details
+
+**User flow**
+
+1. Click the mic in Write mode and speak.
+2. Words appear live, grey while provisional and black once confirmed.
+3. Voice commands: "new bullet", "next line", "bold that", "undo", "stop dictation".
+4. Optional clean-up: removes filler words (umm, mane), adds punctuation, and keeps technical terms exact (Gini, KNN, Naive Bayes).
+
+**What sets it apart (the hard ML part)**
+
+- **Bangla–English code-switching:** students really say things like "Gini impurity holo 1 minus sum of p squared". Most dictation tools fail on mixed speech. This is a real research gap and strong thesis material.
+- **Course vocabulary biasing:** feed the speech model the course's own terms from the uploaded slides, so it writes "Stirling numbers", not "sterling numbers".
+- **Script choice:** output Bangla script, Banglish (romanised) or English, as the student prefers.
+
+**How to build it**
+
+- **Version 1 (fast):** the browser's Web Speech API. Free, but quality and Bangla support depend on the browser.
+- **Version 2 (the portfolio piece):** stream audio to a server running Whisper, or a similar open model, fine-tuned on Bangla–English code-mixed speech.
+  - Data: public Bangla speech datasets, plus your own recorded notes.
+  - Measure word error rate (WER) before and after fine-tuning, and with and without vocabulary biasing.
+- **Commands:** simple rules or a small intent classifier that turns "new bullet" and similar phrases into formatting instead of text.
+
+**Evaluation to add to the plan:** WER on Bangla, English and mixed speech, plus how accurately technical terms are transcribed.
+
 ## Evaluation (makes the project stronger)
 
 - [ ] **Backtest topic predictions (S).** Train on past papers up to year N−1, predict year N's topics, and report how well it did. One honest chart showing this is very convincing.
