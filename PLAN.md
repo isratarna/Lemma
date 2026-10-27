@@ -79,6 +79,38 @@ Report the ablations: RAG vs no RAG, verifier on vs off. A single chart where "t
 - **LLM cost:** cache per-slide results, and use smaller models for mapping or classification.
 - **OCR on bad scans:** start with typed papers. Treat handwriting as the stretch goal, not the critical path.
 
+## 8. Access model and running costs
+
+Students who already pay for Claude, ChatGPT, Codex or Gemini can use Marginalia mostly for free through the MCP server (see the stretch goals in section 3).
+
+**What their subscription covers:** all the AI writing and reasoning (notes, explanations, quiz questions, feedback). This is normally the biggest cost.
+
+**What Marginalia still pays for:**
+
+- Hosting for the server and API
+- Storage for uploaded slides and past papers
+- OCR on scanned papers, if done on the server
+- Embeddings for searching slides (cheap, created once per course)
+- The sandbox where the verifier runs code
+
+At small scale this mostly fits in free tiers (Supabase, Render or Fly.io) or costs a few dollars a month.
+
+**Assistant support for MCP** (check current plan terms before promising anything publicly):
+
+| Assistant | MCP support |
+|---|---|
+| Claude | Custom connectors; the free plan has limits, paid plans get more |
+| ChatGPT | Apps and connectors built on MCP, mainly on paid plans |
+| Codex, Gemini CLI | Support MCP servers |
+| Gemini app | Unclear; verify before claiming support |
+
+**Pricing model:**
+
+- **Free:** the MCP server with a usage limit, such as a few courses per student.
+- **Paid, optional later:** the hosted web app with margin ink, for students who don't bring their own AI.
+
+Students with an AI subscription don't pay twice, and the free tier stays cheap because the server only runs the checks, not the AI generation.
+
 ---
 
 **Note:** the exam comes first. Park this until after it, then start with week 0.
