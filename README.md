@@ -2,7 +2,7 @@
 
 An exam copilot that turns a course's slides and past papers into verified, complete study notes, with the student's own margin notes checked by AI, never edited.
 
-> **Status:** planning. No code yet. See [PLAN.md](PLAN.md) for the full roadmap.
+> **Status:** planning. No code yet. See [PLAN.md](PLAN.md) for the full roadmap and [IDEAS.md](IDEAS.md) for ideas under review.
 
 ## Why it's different
 
@@ -21,6 +21,15 @@ Generic AI study apps summarise PDFs. Marginalia aims to prove its output is com
 - Past-paper-style quizzes, knowledge tracing and FSRS spaced repetition
 - A study plan fitted to the exam date, the marks distribution and weak topics
 - An AI note checker that flags mistakes in margin notes against the cited slides, without ever writing into them
+
+## Use it with your own AI assistant (stretch goal)
+
+Marginalia's core will be a backend API, so it can also run as an **MCP server**. Students who already pay for Claude, ChatGPT or Codex could connect their own assistant to it:
+
+- Their assistant writes the notes and explanations, and their subscription pays for that part.
+- Marginalia supplies the course data and the checks: coverage, answer verification, past-paper mapping and note checking.
+
+This keeps Marginalia cheap to offer for free. Drawing on the margins still needs the web app.
 
 ## Planned stack
 
