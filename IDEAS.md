@@ -17,6 +17,15 @@ Effort: **S** = days, **M** = 1–2 weeks, **L** = 3+ weeks.
 - [ ] **Printable revision pack (S).** Export notes, the formula sheet and top past-paper questions as a PDF.
 - [ ] **Searchable handwriting (M).** Once ink is OCR'd, search across your own margin notes.
 
+## Image attachments
+
+- [ ] **Images in margin notes (M).** Add image files to a margin pad, anchored to the slide or card, like voice notes.
+  - **Ways to add:** upload a file, drag and drop, paste a screenshot from the clipboard, or take a photo with the phone camera.
+  - **Uses:** a photo of whiteboard work, a hand-solved problem, a diagram from a textbook, or a screenshot from another source.
+  - **Annotate:** draw on the image with the same ink tools as the pads, and crop or rotate it.
+  - **Searchable:** OCR the image text in a background job, so it's searchable and the AI note checker can review it like typed notes. Handwritten Bangla + English ties in with the handwriting OCR stretch goal.
+  - **How to build it:** compress and resize in the browser before upload (WebP), store in object storage (S3 or Supabase Storage), and keep metadata (card ID, size, OCR text) in Postgres, using the same pipeline as voice notes.
+
 ## Voice features
 
 - [ ] **A. Voice notes anchored to the material (M).** Record a short voice note attached to a specific slide, card or past-paper question, beside the margin notes. Fits after the core app, around weeks 9–10.
