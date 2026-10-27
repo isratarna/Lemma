@@ -36,7 +36,10 @@ A working name helps the demo stick, e.g. *Margin*, *ExamPilot* or *Syllabus.ai*
 | 9–10 | **AI note checker** | Reads margin notes, flags mistakes against the cited slides, and never writes into them |
 | 10–12 | **Evaluation + polish + write-up** | See sections 5 and 6. Leave this time intact; it's what makes the project shine |
 
-**Stretch goal (strong thesis material):** Bangla + English handwriting OCR for the margin ink.
+**Stretch goals:**
+
+- **Bangla + English handwriting OCR** for the margin ink (strong thesis material).
+- **MCP server, so students can use their own Claude or Codex.** A thin layer over the core API that exposes tools such as `upload_course`, `get_slide`, `check_coverage`, `verify_answer`, `past_paper_trends`, `map_question_to_topics` and `check_my_notes`. The student's own assistant does the writing and their subscription pays for it, while Marginalia supplies the data and the deterministic checks, so the LLM cost for these users is close to zero. Ink on the margins still needs the web app. About a week of work once the core API exists. Keep the core as a backend API from the start so this stays cheap to add.
 
 ## 4. Tech stack
 
