@@ -149,16 +149,18 @@ def test_errors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_fallback_moves_on_and_skips_non_vision(caplog: pytest.LogCaptureFixture) -> None:
-    limited, a = backend(lambda req, n: httpx.Response(429), name="gemini")
+    limited, _ = backend(lambda req, n: httpx.Response(429), name="gemini")
     text_only, b = backend(lambda req, n: reply("from groq"), name="groq")
-    vision, c = backend(lambda req, n: reply("from github"), name="github", vision=True)
+    vision, _ = backend(lambda req, n: reply("from github"), name="github", vision=True)
     chain = FallbackLLM([limited, text_only, vision])
-    assert limited.rate_limit_wait == 0 and vision.rate_limit_wait > 0
+    assert limited.rate_limit_wait == 0
+    assert vision.rate_limit_wait > 0
     assert chain.supports_vision
     assert chain.model_for("fast") == "gemini:small|groq:small|github:small"
     with caplog.at_level(logging.WARNING):
         out = chain.generate(system="s", prompt="p", tier="fast")
-    assert out.text == "from groq" and out.usage.provider == "groq"
+    assert out.text == "from groq"
+    assert out.usage.provider == "groq"
     assert "gemini failed" in caplog.text
     out = chain.generate(system="s", prompt=[image_block(b"x"), text_block("?")], tier="fast")
     assert out.text == "from github"
@@ -180,7 +182,8 @@ def test_fallback_raises_last_error_and_does_not_retry_refusals() -> None:
 def test_factory(caplog: pytest.LogCaptureFixture) -> None:
     local = make_llm(Settings(anthropic_api_key=None, ai_backends="ollama"))
     assert isinstance(local, OpenAICompatLLM)
-    assert local.provider == "ollama" and local.api_key is None
+    assert local.provider == "ollama"
+    assert local.api_key is None
     assert local.url == "http://localhost:11434/v1/chat/completions"
     assert local.models == {"fast": "qwen2.5:3b", "smart": "qwen2.5:7b"}
 

@@ -277,8 +277,7 @@ class FallbackLLM:
             except (BackendUnavailable, LLMError) as exc:
                 log.warning("AI backend %s failed, trying the next one: %s", backend.provider, exc)
                 last = exc
-        assert last is not None
-        raise last
+        raise last or LLMError("No backend was tried.")
 
     def generate(
         self, *, system: str, prompt: str | list, tier: Tier, max_tokens: int = 2048
