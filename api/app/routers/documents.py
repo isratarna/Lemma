@@ -3,7 +3,7 @@ import uuid
 from pathlib import PurePath
 from typing import Annotated, BinaryIO
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pypdf import PdfReader
 from sqlalchemy import select
@@ -11,7 +11,14 @@ from sqlalchemy import select
 from app import schemas
 from app.config import MB, Settings
 from app.db import DbSession
-from app.deps import CurrentUser, StorageDep, get_owned_course, get_owned_document
+from app.deps import (
+    CurrentUser,
+    ServicesDep,
+    StorageDep,
+    get_owned_course,
+    get_owned_document,
+)
+from app.ingest.jobs import enqueue_ingest
 from app.models import Document
 
 log = logging.getLogger(__name__)
@@ -83,7 +90,11 @@ def make_router(settings: Settings) -> APIRouter:
         db: DbSession,
         user: CurrentUser,
         storage: StorageDep,
+        services: ServicesDep,
+        background: BackgroundTasks,
     ) -> schemas.Document:
+        """Store the PDF and queue its ingestion (status "uploaded" -> "processing" ->
+        "ready" | "failed"; poll GET /documents/{id})."""
         course = get_owned_course(db, user, course_id)
         filename = _clean_filename(file.filename)
 
@@ -131,7 +142,9 @@ def make_router(settings: Settings) -> APIRouter:
             db.rollback()
             storage.delete(key)
             raise
-        return schemas.Document.model_validate(document)
+        response = schemas.Document.model_validate(document)
+        enqueue_ingest(db, services, document, user_id=user.id, background=background)
+        return response
 
     @router.get("/courses/{course_id}/documents")
     def list_documents(

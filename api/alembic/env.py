@@ -34,11 +34,20 @@ def _render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str |
     return False
 
 
+def _include_object(
+    obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any
+) -> bool:
+    # chunks.embedding_vec (pgvector, Postgres only) is managed by raw SQL in 0002 and is
+    # deliberately not in the ORM metadata; don't let autogenerate drop it.
+    return not (type_ == "column" and name == "embedding_vec" and reflected)
+
+
 def _configure(**kwargs: Any) -> None:
     context.configure(
         target_metadata=target_metadata,
         compare_type=True,
         render_item=_render_item,
+        include_object=_include_object,
         # SQLite can't ALTER most things; batch mode recreates tables when needed.
         render_as_batch=True,
         **kwargs,

@@ -8,5 +8,12 @@ pydantic-settings==2.16.3
 SQLAlchemy==2.1.9
 alembic==1.20.1
 pypdf==7.1.1
+anthropic==2.11.0  # Claude API (app/ai/claude.py); brings httpx2, also used for Voyage
+pymupdf==1.28.2  # layout extraction + rendering (app/ingest); 1.28 has no heavy extras
+fsrs==6.3.3  # spaced repetition (FSRS-6), wrapped by app/learning/srs.py
+sympy==1.14.0  # answer parsing/comparison (app/verifier); keep in sync with api/sandbox/Dockerfile
+mpmath==1.3.0  # sympy dependency
+numpy==2.5.5  # run by verifier programs in the local (dev) sandbox; same pins as the image
+scipy==1.18.1  # likewise
 # Postgres driver for production (not needed for the default SQLite dev DB):
 # psycopg[binary]==<pin when deploying>

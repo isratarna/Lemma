@@ -63,7 +63,18 @@ def test_upload_pdf_happy_path(
     )
     assert res.status_code == 201, res.text
     doc = res.json()
-    assert set(doc) == {"id", "course_id", "kind", "filename", "page_count", "status", "created_at"}
+    assert set(doc) == {
+        "id",
+        "course_id",
+        "kind",
+        "filename",
+        "page_count",
+        "status",
+        "progress",
+        "error",
+        "slide_count",
+        "created_at",
+    }
     assert doc["course_id"] == course["id"]
     assert doc["kind"] == "past_paper"
     assert doc["filename"] == "past paper 2023.pdf"
@@ -71,8 +82,10 @@ def test_upload_pdf_happy_path(
     assert doc["status"] == "uploaded"
     assert (settings.storage_dir / "documents" / f"{doc['id']}.pdf").read_bytes() == pdf_bytes
 
-    assert client.get(f"/documents/{doc['id']}").json() == doc
-    assert client.get(f"/courses/{course['id']}/documents").json() == [doc]
+    # Ingestion ran inline (INLINE_JOBS) right after the upload response.
+    ready = client.get(f"/documents/{doc['id']}").json()
+    assert ready == doc | {"status": "ready", "progress": 1.0, "slide_count": 3}
+    assert client.get(f"/courses/{course['id']}/documents").json() == [ready]
 
     res = client.get(f"/documents/{doc['id']}/file")
     assert res.status_code == 200

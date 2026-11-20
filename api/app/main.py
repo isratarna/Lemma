@@ -12,7 +12,9 @@ from app import schemas
 from app.config import Settings, get_settings
 from app.db import make_engine, make_sessionmaker
 from app.deps import ensure_dev_user
-from app.routers import courses, documents, notes
+from app.jobs import handlers as _job_handlers  # noqa: F401 - registers job handlers
+from app.routers import courses, documents, ingest, notes, study_notes
+from app.services import build_services
 from app.storage import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -26,6 +28,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = make_engine(settings.database_url)
         app.state.engine = engine
         app.state.sessionmaker = make_sessionmaker(engine)
+        # Shared with job handlers (LLM, embedder, vector index); tests may swap parts.
+        app.state.services = build_services(
+            settings, engine, app.state.sessionmaker, app.state.storage
+        )
         try:
             with app.state.sessionmaker() as session:
                 ensure_dev_user(session, settings.dev_user_email)
@@ -63,6 +69,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(courses.router, max_body_size=body_cap)
     app.include_router(documents.make_router(settings), max_body_size=body_cap)
     app.include_router(notes.router, max_body_size=body_cap)
+    app.include_router(ingest.router, max_body_size=body_cap)
+    app.include_router(study_notes.router, max_body_size=body_cap)
     return app
 
 

@@ -40,7 +40,17 @@ def settings(tmp_path: Path) -> Settings:
     url = f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     # Build the schema with the real migrations so tests also exercise them.
     command.upgrade(alembic_config(url), "head")
-    return Settings(database_url=url, storage_dir=tmp_path / "storage")
+    # Tests are always offline: fake LLM, local embedder, jobs run in-process.
+    return Settings(
+        database_url=url,
+        storage_dir=tmp_path / "storage",
+        ai_provider="fake",
+        anthropic_api_key=None,
+        embedder="local",
+        voyage_api_key=None,
+        inline_jobs=True,
+        job_retry_base_seconds=0.0,
+    )
 
 
 @pytest.fixture

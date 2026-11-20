@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db import DbSession
 from app.models import Course, Document, User
+from app.services import Services
 from app.storage import Storage
 
 
@@ -68,3 +69,10 @@ def get_owned_document(db: Session, user: User, document_id: uuid.UUID) -> Docum
     if document is None:
         raise not_found("Document")
     return document
+
+
+def get_services(request: Request) -> Services:
+    return request.app.state.services
+
+
+ServicesDep = Annotated[Services, Depends(get_services)]
