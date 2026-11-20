@@ -1,7 +1,7 @@
 [project]
-name = "marginalia-api"
+name = "lemma-api"
 version = "0.1.0"
-description = "Marginalia backend API"
+description = "Lemma backend API"
 requires-python = ">=3.12"
 
 [tool.ruff]

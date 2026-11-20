@@ -1,6 +1,6 @@
-# Marginalia web
+# Lemma web
 
-The Next.js frontend for Marginalia: courses, PDF upload, and the reader. The reader puts left and right margin pads (typed text and freehand ink) beside every page and saves them automatically.
+The Next.js frontend for Lemma: courses, PDF upload, and the reader. The reader puts left and right margin pads (typed text and freehand ink) beside every page and saves them automatically.
 
 ## Requirements
 

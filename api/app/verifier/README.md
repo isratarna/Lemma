@@ -115,7 +115,7 @@ single-letter variables) before sympy parses it with empty builtins and
 
 ```bash
 cd api
-docker build -t marginalia-verifier:1 sandbox/     # python 3.14.7-slim + pinned numpy/scipy/sympy
+docker build -t lemma-verifier:1 sandbox/     # python 3.14.7-slim + pinned numpy/scipy/sympy
 export VERIFIER_SANDBOX=docker                      # or put it in api/.env
 # optional: VERIFIER_DOCKER_IMAGE, VERIFIER_DOCKER_CPUS, VERIFIER_DOCKER_PIDS_LIMIT,
 #           VERIFIER_DOCKER_RUNTIME=runsc (gVisor), VERIFIER_TIMEOUT_S, VERIFIER_MEM_MB

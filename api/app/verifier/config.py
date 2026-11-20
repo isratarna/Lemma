@@ -20,7 +20,7 @@ class VerifierSettings(BaseSettings):
     mem_mb: int = 512
     max_output_bytes: int = 64 * 1024
 
-    docker_image: str = "marginalia-verifier:1"
+    docker_image: str = "lemma-verifier:1"
     docker_binary: str = "docker"
     docker_cpus: float = 1.0
     docker_pids_limit: int = 64

@@ -1,6 +1,6 @@
 # Image for the answer verifier's DockerSandbox (app/verifier/sandbox/docker.py).
 #
-# Build (from api/):   docker build -t marginalia-verifier:1 sandbox/
+# Build (from api/):   docker build -t lemma-verifier:1 sandbox/
 # Then set:            VERIFIER_SANDBOX=docker  (and VERIFIER_DOCKER_IMAGE if you use another tag)
 #
 # The image holds only the interpreter and the maths libraries. The bootstrap (audit hook,
@@ -29,4 +29,4 @@ RUN pip install \
 
 USER nobody
 WORKDIR /tmp
-CMD ["python", "-I", "-c", "print('marginalia verifier sandbox')"]
+CMD ["python", "-I", "-c", "print('lemma verifier sandbox')"]

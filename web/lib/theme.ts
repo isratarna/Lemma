@@ -6,7 +6,7 @@ import { THEME_STORAGE_KEY } from "./theme-script";
 export type ThemePreference = "system" | "light" | "dark";
 export type EffectiveTheme = "light" | "dark";
 
-const CHANGE_EVENT = "marginalia-theme-change";
+const CHANGE_EVENT = "lemma-theme-change";
 
 function readPreference(): ThemePreference {
   try {

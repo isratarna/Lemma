@@ -81,7 +81,7 @@ Effort: **S** = days, **M** = 1–2 weeks, **L** = 3+ weeks.
 ## Evaluation (makes the project stronger)
 
 - [ ] **Backtest topic predictions (S).** Train on past papers up to year N−1, predict year N's topics, and report how well it did. One honest chart showing this is very convincing.
-- [ ] **Small user study (M).** 5–10 classmates take a mock exam before and after using Marginalia. Report the score change and time spent.
+- [ ] **Small user study (M).** 5–10 classmates take a mock exam before and after using Lemma. Report the score change and time spent.
 - [ ] **Eval suite in CI (S).** Re-run the coverage, mapping and verifier metrics on every commit so a regression is caught right away.
 - [ ] **Public evaluation dataset (S).** Release the question-to-topic labels for the public demo course. Others can cite it, and it backs up the numbers.
 

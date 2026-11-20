@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Marginalia", template: "%s · Marginalia" },
+  title: { default: "Lemma", template: "%s · Lemma" },
   description: "Your slides and past papers, with room in the margins to think.",
 };
 
@@ -47,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <header className="border-b border-line bg-surface/80 backdrop-blur">
           <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4">
             <Link href="/" className="font-semibold tracking-tight">
-              Marginalia
+              Lemma
             </Link>
             <div className="flex items-center gap-3">
               {/* Auth: a sign-in / account menu goes here once Supabase Auth lands (see lib/auth.ts). */}

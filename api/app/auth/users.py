@@ -4,7 +4,7 @@
 migration is needed. ``users.email`` is unique and NOT NULL, which leads to two fallbacks:
 
 - No email in the token (phone or anonymous sign-ins): a placeholder
-  ``<sub>@users.marginalia.invalid`` is stored.
+  ``<sub>@users.lemma.invalid`` is stored.
 - The email already belongs to another row (the dev user, or a Supabase account that was
   deleted and signed up again, which gets a new ``sub``): the new identity also gets the
   placeholder, so it starts empty. It is never merged into the old row, since that would
@@ -21,7 +21,7 @@ from app.models import User
 
 log = logging.getLogger(__name__)
 
-PLACEHOLDER_DOMAIN = "users.marginalia.invalid"
+PLACEHOLDER_DOMAIN = "users.lemma.invalid"
 
 
 def placeholder_email(claims: Claims) -> str:

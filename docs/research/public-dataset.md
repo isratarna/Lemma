@@ -1,6 +1,6 @@
 # Public demo dataset
 
-Week 0 research for Marginalia. Checked November 2026. Links only; nothing is downloaded into the repo.
+Week 0 research for Lemma. Checked November 2026. Links only; nothing is downloaded into the repo.
 
 ## What the demo needs
 
@@ -15,7 +15,7 @@ Week 0 research for Marginalia. Checked November 2026. Links only; nothing is do
 All candidates below are MIT OpenCourseWare, licensed **CC BY-NC-SA 4.0** (the archived 18.05 Spring 2014 copy on DSpace is CC BY-NC-SA 3.0). Per the OCW terms page:
 
 - **Allowed:** a free public demo that displays the material, and derived works such as generated notes, quizzes and topic labels.
-- **Attribution:** credit MIT OCW and the course authors, link the licence, and say what was changed. Don't imply MIT endorses Marginalia.
+- **Attribution:** credit MIT OCW and the course authors, link the licence, and say what was changed. Don't imply MIT endorses Lemma.
 - **Share-alike:** anything built from the material (generated notes, the released question-to-topic labels) must also be CC BY-NC-SA. That suits the "public evaluation dataset" idea.
 - **Non-commercial:** OCW defines this as not selling, profiting from or commercialising the material or derived works. So the OCW course pack must stay in the free tier, outside any paywall, and the demo page should carry no ads. A later paid hosted tier must not include OCW content. "Free of charge" alone does not settle non-commercial use, so keep the demo clearly separate from any paid offering.
 - **Third-party content:** some files contain items "used with permission" (e.g. student-made review slides in 6.041). Skip those or check each one.

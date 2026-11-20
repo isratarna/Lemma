@@ -116,7 +116,7 @@ def test_runs_in_a_temp_dir_that_is_deleted(sandbox):
     )
     assert res.ok, res.stderr
     workdir = Path(res.stdout.strip())
-    assert workdir.name.startswith("marginalia-verifier-")
+    assert workdir.name.startswith("lemma-verifier-")
     assert not workdir.exists()
 
 

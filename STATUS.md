@@ -112,7 +112,7 @@ Known breakages in this work-in-progress state:
 - **A Supabase project** for login, the Postgres database and file storage.
 - **Hosting accounts:** Vercel, plus Fly.io or Render. The answer checker's sandbox needs Docker in production.
 - **About 150 hand-labelled past-paper questions** (which topic each belongs to) for the topic-mapping accuracy numbers.
-- **A name check:** "Marginalia" is already used by a known search engine.
+- **A name check:** verify domain, app-store and MCP directory availability before public launch.
 - **Real-material checks:** slide splitting on the actual MIT 6.041 decks, and OCR on real scanned papers, once there's an API key.
 
 ## Running it locally

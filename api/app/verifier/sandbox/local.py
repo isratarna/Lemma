@@ -69,7 +69,7 @@ class LocalSubprocessSandbox:
         timeout_s: float = DEFAULT_TIMEOUT_S,
         mem_mb: int = DEFAULT_MEM_MB,
     ) -> SandboxResult:
-        workdir = tempfile.mkdtemp(prefix="marginalia-verifier-")
+        workdir = tempfile.mkdtemp(prefix="lemma-verifier-")
         try:
             return run_capped(
                 self.command(workdir, timeout_s, mem_mb),

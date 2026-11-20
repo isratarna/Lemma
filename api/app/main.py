@@ -42,7 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(
-        title="Marginalia API",
+        title="Lemma API",
         version="0.1.0",
         lifespan=lifespan,
     )

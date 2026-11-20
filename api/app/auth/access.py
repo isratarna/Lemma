@@ -17,7 +17,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: The id of the transient user for anonymous demo reads. Never stored in the database.
 ANONYMOUS_USER_ID = uuid.UUID(int=0)
 
-_ATTR = "_marginalia_access"
+_ATTR = "_lemma_access"
 
 
 @dataclass(frozen=True)

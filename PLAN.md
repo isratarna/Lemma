@@ -39,7 +39,7 @@ A working name helps the demo stick, e.g. *Margin*, *ExamPilot* or *Syllabus.ai*
 **Stretch goals:**
 
 - **Bangla + English handwriting OCR** for the margin ink (strong thesis material).
-- **MCP server, so students can use their own Claude or Codex.** A thin layer over the core API that exposes tools such as `upload_course`, `get_slide`, `check_coverage`, `verify_answer`, `past_paper_trends`, `map_question_to_topics` and `check_my_notes`. The student's own assistant does the writing and their subscription pays for it, while Marginalia supplies the data and the deterministic checks, so the LLM cost for these users is close to zero. Ink on the margins still needs the web app. About a week of work once the core API exists. Keep the core as a backend API from the start so this stays cheap to add.
+- **MCP server, so students can use their own Claude or Codex.** A thin layer over the core API that exposes tools such as `upload_course`, `get_slide`, `check_coverage`, `verify_answer`, `past_paper_trends`, `map_question_to_topics` and `check_my_notes`. The student's own assistant does the writing and their subscription pays for it, while Lemma supplies the data and the deterministic checks, so the LLM cost for these users is close to zero. Ink on the margins still needs the web app. About a week of work once the core API exists. Keep the core as a backend API from the start so this stays cheap to add.
 
 ## 4. Tech stack
 
@@ -61,9 +61,9 @@ Most student projects show features. This one should show **measured results**:
 | Citation precision | % of cited slides that actually support the claim (a sample, judged by hand) |
 | OCR quality | Character error rate on scanned papers (and on handwriting, for the stretch goal) |
 | Cost and latency | $ and seconds per course processed |
-| **Baseline: plain chat** | Give plain ChatGPT/Claude the same slides and past papers, then score it on coverage, answer correctness and citation precision alongside Marginalia |
+| **Baseline: plain chat** | Give plain ChatGPT/Claude the same slides and past papers, then score it on coverage, answer correctness and citation precision alongside Lemma |
 
-Report the ablations: RAG vs no RAG, verifier on vs off, and Marginalia vs plain chat. The plain-chat baseline answers "why not just use ChatGPT?" with numbers (see the Proof section in [README.md](README.md)). A single chart where "the verifier cut maths errors from X% to Y%" is worth more than ten features.
+Report the ablations: RAG vs no RAG, verifier on vs off, and Lemma vs plain chat. The plain-chat baseline answers "why not just use ChatGPT?" with numbers (see the Proof section in [README.md](README.md)). A single chart where "the verifier cut maths errors from X% to Y%" is worth more than ten features.
 
 ## 6. Portfolio deliverables
 
@@ -82,11 +82,11 @@ Report the ablations: RAG vs no RAG, verifier on vs off, and Marginalia vs plain
 
 ## 8. Access model and running costs
 
-Students who already pay for Claude, ChatGPT, Codex or Gemini can use Marginalia mostly for free through the MCP server (see the stretch goals in section 3).
+Students who already pay for Claude, ChatGPT, Codex or Gemini can use Lemma mostly for free through the MCP server (see the stretch goals in section 3).
 
 **What their subscription covers:** all the AI writing and reasoning (notes, explanations, quiz questions, feedback). This is normally the biggest cost.
 
-**What Marginalia still pays for:**
+**What Lemma still pays for:**
 
 - Hosting for the server and API
 - Storage for uploaded slides and past papers

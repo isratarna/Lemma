@@ -25,7 +25,7 @@ export function getSupabase(): Promise<SupabaseClient> | null {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: true,
-          storageKey: "marginalia-auth",
+          storageKey: "lemma-auth",
         },
       }),
     );

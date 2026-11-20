@@ -49,7 +49,7 @@ def ensure_pdf(
         return None
     settings = services.settings
     converter = get_converter(settings)
-    with tempfile.TemporaryDirectory(prefix="marginalia-convert-") as work:
+    with tempfile.TemporaryDirectory(prefix="lemma-convert-") as work:
         src = Path(work) / "slides.pptx"
         with storage.open(source_key(storage_key)) as fh, src.open("wb") as out:
             shutil.copyfileobj(fh, out, length=1024 * 1024)

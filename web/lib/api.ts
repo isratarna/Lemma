@@ -1,5 +1,5 @@
 /**
- * Typed client for the Marginalia FastAPI backend.
+ * Typed client for the Lemma FastAPI backend.
  *
  * Mirrors the API contract one-to-one. All network access from the app goes
  * through `createApiClient` (or the default `api` instance), so errors are

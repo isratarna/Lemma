@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     max_json_body_bytes: int = 2 * MB
 
     # Placeholder identity until Supabase Auth is wired in.
-    dev_user_email: str = "dev@marginalia.local"
+    dev_user_email: str = "dev@lemma.local"
 
     # --- AI provider (app/ai) ---
     # "claude" | "openai_compat" | "fake". Unset: "claude" when ANTHROPIC_API_KEY is set,

@@ -1,6 +1,6 @@
 # Competitors
 
-Week 0 research for Marginalia. Checked November 2026. Prices are USD list prices and change often; many figures come from third-party listings because vendor pages blocked automated reads. Anything marked **(?)** is uncertain and should be re-checked before it goes in a public README or pitch.
+Week 0 research for Lemma. Checked November 2026. Prices are USD list prices and change often; many figures come from third-party listings because vendor pages blocked automated reads. Anything marked **(?)** is uncertain and should be re-checked before it goes in a public README or pitch.
 
 ## Summary table
 
@@ -17,10 +17,10 @@ Key: **Yes**, **Partial**, **No**, **?** = could not confirm.
 | **Goodnotes** | Handwritten notes and PDF annotation on iPad/Mac/web; "Goodnotes AI" answers questions, summarises, builds study sets | Yes (PDF import and markup) | Yes, cites source pages | No | No (a "Math Assist" was announced in 2024; current status unclear **(?)**) | Yes, the strongest ink in this list | Partial: real-time spellcheck on handwriting; AI can explain notes. "Create Mode" can also insert and edit content | Free (limited); Essential $11.99/yr; Pro $35.99/yr; AI Pass add-on $9.99/mo | No |
 | **LiquidText** | PDF reader with excerpts, "ink links" across documents, a side workspace; AI credits | Yes (PDF, PPT converted to PDF) | Excerpts link to source | No | No | Yes, ink on paid tiers only | No | Free Basic (no ink); Live from about $3.99/user/mo; AI credit packs **(?)** | No |
 | **StudyFetch** | Upload course material; AI tutor "Spark.E", flashcards, quizzes, live lecture assistant | Yes (PDF, slides, recordings, photos of notes) | Unclear **(?)** | No | No | No | No | Free (2 uploads); paid about $7.99 to $11.99/mo **(?)** | No |
-| **General assistants** (ChatGPT Study Mode, Claude Learning mode, Gemini) | Tutoring style chat; can take uploaded slides and past exams in projects | Yes | Partial; varies by product | Ad hoc only: students paste past papers and ask for patterns | Partial: code tools exist but are not applied by default | No | Ad hoc, and they rewrite notes | Free tiers; paid about $20/mo | They are the MCP clients Marginalia would plug into |
+| **General assistants** (ChatGPT Study Mode, Claude Learning mode, Gemini) | Tutoring style chat; can take uploaded slides and past exams in projects | Yes | Partial; varies by product | Ad hoc only: students paste past papers and ask for patterns | Partial: code tools exist but are not applied by default | No | Ad hoc, and they rewrite notes | Free tiers; paid about $20/mo | They are the MCP clients Lemma would plug into |
 | **Exam predictors** (e.g. AI Exam Analyzer, Brigo; small and new) | Upload past papers, get repeated questions, topic weightage and "likely topics" | Past papers only | No | Yes, the core feature | No | No | No | Mostly free or freemium **(?)** | No |
 
-## Gaps Marginalia fills
+## Gaps Lemma fills
 
 1. **Nobody combines slides and past papers.** Study apps ingest slides; exam predictors ingest past papers. None found maps past-paper questions back to the slides that teach them, then ranks slides by exam weight.
 2. **No coverage proof.** Every tool summarises; none proves every slide was used. A "100% of slides cited" check is unclaimed.
@@ -43,7 +43,7 @@ Key: **Yes**, **Partial**, **No**, **?** = could not confirm.
 
 ## Notes
 
-- **Name clash:** "Marginalia" is already the name of a well-known independent search engine (marginalia-search.com), and an MCP directory has a "marginalia" tag. Check before buying a domain or publishing an MCP server under that name.
+- **Name check:** verify domain, app-store and MCP directory availability before publishing under this name.
 - Re-check Quizlet's Q-Chat status. Some 2026 reviews call it live; one source says it was discontinued in June 2025.
 
 ## Sources

@@ -1,6 +1,6 @@
-# Marginalia API
+# Lemma API
 
-FastAPI backend for Marginalia. It covers the core app (create courses, upload PDFs, serve them
+FastAPI backend for Lemma. It covers the core app (create courses, upload PDFs, serve them
 back, per-page left/right margin notes with autosave) and the ingestion pipeline + AI core:
 per-page layout extraction, slide splitting for multi-slide pages, OCR for image-only
 slides, hybrid search, course topic extraction, a DB-backed job queue and an AI usage ledger.
@@ -211,7 +211,7 @@ the varying question in `prompt`.
 
 ## Notes for later phases
 
-- **Auth.** `deps.get_current_user` returns a single dev user (`dev@marginalia.local`), which
+- **Auth.** `deps.get_current_user` returns a single dev user (`dev@lemma.local`), which
   is created on startup. Swap in Supabase JWT verification there. All queries are already
   scoped through `courses.user_id`.
 - **Slide splitting.** Grids are read row-major. Before relying on it for MIT 6.041, check

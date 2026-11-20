@@ -1,8 +1,8 @@
-# Marginalia
+# Lemma
 
 **Study from your own slides. Miss nothing. Trust every answer.**
 
-Marginalia is a web app for exam revision. You upload a course's lecture slides and past exam papers. It turns them into complete study notes where every point links to its slide, proves that no slide was skipped, shows which topics keep coming up in exams, and checks your own notes for mistakes without ever rewriting them.
+Lemma is a web app for exam revision. You upload a course's lecture slides and past exam papers. It turns them into complete study notes where every point links to its slide, proves that no slide was skipped, shows which topics keep coming up in exams, and checks your own notes for mistakes without ever rewriting them.
 
 > **Status: early development.** The reader, margin notes, slide processing and cited study notes work today. Most of the rest is built on the backend but not yet in the app. See [Where things stand](#where-things-stand) for the details, [PLAN.md](PLAN.md) for the roadmap and [IDEAS.md](IDEAS.md) for ideas under review.
 
@@ -19,12 +19,12 @@ It's exam week. You have 300 slides, a stack of past papers, and not enough time
 
 ## What you get
 
-- **Notes that cover everything.** Every slide is covered, and Marginalia shows you the proof. No silent gaps.
+- **Notes that cover everything.** Every slide is covered, and Lemma shows you the proof. No silent gaps.
 - **Every point has a source.** Each line in your notes links to the exact slide it came from.
 - **Your notes, next to the slides.** Type or draw in the margins beside each slide, like a real notebook.
 - **Answers you can trust.** Numerical answers are re-calculated with code, and mistakes in the slides themselves get flagged.
 - **Know what's coming.** Past papers are sorted by topic, so you see which topics come up most and which are rising.
-- **A second pair of eyes.** Marginalia checks your notes against the slides and points out mistakes. It never edits your work.
+- **A second pair of eyes.** Lemma checks your notes against the slides and points out mistakes. It never edits your work.
 - **A plan up to exam day.** Past-paper-style quizzes, review reminders at the right time, and a study plan built around your weak topics and your exam date.
 
 ## How it works
@@ -33,13 +33,13 @@ It's exam week. You have 300 slides, a stack of past papers, and not enough time
 2. **Get** complete notes, verified answers and the exam topic trends.
 3. **Study** with your own margin notes, quizzes and a day-by-day plan.
 
-Behind the scenes, Marginalia reads each slide (and runs OCR on slides that are only images), splits pages that hold several slides, and groups the course into topics. Notes are written only from those slides, and any point without a slide citation is thrown away. Coverage is then checked in code, not by asking the AI, and every slide ends up as cited, skipped with a reason, empty, or missing. The goal is zero missing.
+Behind the scenes, Lemma reads each slide (and runs OCR on slides that are only images), splits pages that hold several slides, and groups the course into topics. Notes are written only from those slides, and any point without a slide citation is thrown away. Coverage is then checked in code, not by asking the AI, and every slide ends up as cited, skipped with a reason, empty, or missing. The goal is zero missing.
 
 ## Why not just use ChatGPT?
 
 ChatGPT writes well. It doesn't check its own work.
 
-| | ChatGPT or Claude alone | Marginalia |
+| | ChatGPT or Claude alone | Lemma |
 |---|---|---|
 | Covers every slide | No, and it won't tell you what it skipped | Yes, with proof |
 | Maths answers | Often wrong | Re-calculated and checked |
@@ -47,7 +47,7 @@ ChatGPT writes well. It doesn't check its own work.
 | Shows sources | Vague or made up | Exact slide for every point |
 | Remembers your progress | Forgets between chats | Tracks weak topics until exam day |
 
-Already pay for Claude or ChatGPT? The plan is to let you connect it to Marginalia and use it for the writing, so you don't pay twice.
+Already pay for Claude or ChatGPT? The plan is to let you connect it to Lemma and use it for the writing, so you don't pay twice.
 
 ## Who it's for
 
@@ -79,16 +79,16 @@ University students with slide-heavy courses and past papers to practise from, e
 ## Questions students ask
 
 **Is this cheating?**
-No. Marginalia is for revision. It's not for live exams or graded assignments.
+No. Lemma is for revision. It's not for live exams or graded assignments.
 
 **Are my slides private?**
 Yes. Your uploads are private to you. A one-click "delete everything" button is planned before launch.
 
 **What if the AI gets something wrong?**
-That's why Marginalia exists. Every claim links to a slide, maths is rechecked, and coverage is proven, so mistakes are easy to spot.
+That's why Lemma exists. Every claim links to a slide, maths is rechecked, and coverage is proven, so mistakes are easy to spot.
 
 **Do I need a ChatGPT or Claude subscription?**
-No. Marginalia can run on free AI models. If you already have a subscription, you'll be able to connect it.
+No. Lemma can run on free AI models. If you already have a subscription, you'll be able to connect it.
 
 **Will it work with my university's slides?**
 PDF slides and past papers work today, including scanned pages. PowerPoint upload is coming.
@@ -97,7 +97,7 @@ PDF slides and past papers work today, including scanned pages. PowerPoint uploa
 
 *Fill in after the evaluation, and never before:*
 
-> Tested on a real course: plain ChatGPT skipped **[X]%** of slides and got **[Y]%** of maths answers wrong. Marginalia covered **100%** of slides and got **[Z]%** wrong.
+> Tested on a real course: plain ChatGPT skipped **[X]%** of slides and got **[Y]%** of maths answers wrong. Lemma covered **100%** of slides and got **[Z]%** wrong.
 
 ---
 
@@ -169,7 +169,7 @@ IDEAS.md             ideas under review
 
 ### Bring your own AI
 
-The core is a backend API, so it can also run as an **MCP server** (planned). That's how "Bring your own AI" will work: the student's assistant does the writing, and Marginalia supplies the course data and the checks.
+The core is a backend API, so it can also run as an **MCP server** (planned). That's how "Bring your own AI" will work: the student's assistant does the writing, and Lemma supplies the course data and the checks.
 
 ### Evaluation
 

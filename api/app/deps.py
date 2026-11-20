@@ -53,7 +53,7 @@ from app.models import Course, Document, User
 from app.services import Services
 from app.storage import Storage
 
-REALM = "marginalia"
+REALM = "lemma"
 
 
 def ensure_dev_user(session: Session, email: str) -> User:

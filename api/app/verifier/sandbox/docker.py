@@ -27,7 +27,7 @@ from app.verifier.sandbox.base import (
 )
 from app.verifier.sandbox.local import BOOTSTRAP_PATH
 
-DEFAULT_IMAGE = "marginalia-verifier:1"
+DEFAULT_IMAGE = "lemma-verifier:1"
 WORKDIR = "/tmp"  # noqa: S108 - a tmpfs inside the container, not the host's /tmp
 
 
@@ -136,7 +136,7 @@ class DockerSandbox:
         exe = shutil.which(self.docker)
         if exe is None:
             raise SandboxError(f"docker binary {self.docker!r} not found on PATH")
-        name = f"marginalia-verifier-{uuid.uuid4().hex[:12]}"
+        name = f"lemma-verifier-{uuid.uuid4().hex[:12]}"
         cmd = self.command(name=name, timeout_s=timeout_s, mem_mb=mem_mb)
         cmd[0] = exe
 

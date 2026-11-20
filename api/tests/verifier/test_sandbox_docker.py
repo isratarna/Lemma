@@ -13,7 +13,7 @@ def _flag_value(cmd: list[str], flag: str) -> str:
 
 
 def test_command_has_the_isolation_flags():
-    sb = DockerSandbox(image="marginalia-verifier:test", cpus=0.5, pids_limit=32, tmpfs_mb=16)
+    sb = DockerSandbox(image="lemma-verifier:test", cpus=0.5, pids_limit=32, tmpfs_mb=16)
     cmd = sb.command(name="v-1", timeout_s=7.2, mem_mb=256)
     assert cmd[:4] == ["docker", "run", "--rm", "-i"]
     assert _flag_value(cmd, "--name") == "v-1"
