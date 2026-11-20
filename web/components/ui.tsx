@@ -73,3 +73,58 @@ export function formatDate(iso: string): string {
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
+
+/** Determinate progress bar (0..1). Indeterminate when `value` is null. */
+export function ProgressBar({
+  value,
+  label,
+  tone = "accent",
+  className = "",
+}: {
+  value: number | null;
+  label: string;
+  tone?: "accent" | "danger";
+  className?: string;
+}) {
+  const pct = value === null ? null : Math.round(Math.min(1, Math.max(0, value)) * 100);
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct ?? undefined}
+      aria-valuetext={pct === null ? "Waiting to start" : `${pct}%`}
+      className={`relative h-1.5 w-full overflow-hidden rounded-full bg-surface-muted ${className}`}
+    >
+      <div
+        className={`h-full rounded-full transition-[width] duration-500 ${
+          tone === "danger" ? "bg-danger" : "bg-accent"
+        } ${pct === null ? "progress-indeterminate w-1/3" : ""}`}
+        style={pct === null ? undefined : { width: `${Math.max(pct, 3)}%` }}
+      />
+    </div>
+  );
+}
+
+export function Notice({
+  tone = "info",
+  children,
+  className = "",
+}: {
+  tone?: "info" | "warning";
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`rounded-md border px-4 py-3 text-sm ${
+        tone === "warning"
+          ? "border-warning/30 bg-warning-soft text-fg"
+          : "border-accent/25 bg-accent-soft text-fg"
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createApiClient, messageFromBody } from "./api";
+import { ApiError, FORBIDDEN_MESSAGE, createApiClient, errorMessage, messageFromBody } from "./api";
 
 type FetchArgs = [input: RequestInfo | URL, init?: RequestInit];
 
@@ -172,5 +172,102 @@ describe("messageFromBody", () => {
     expect(messageFromBody(null, "fb")).toBe("fb");
     expect(messageFromBody("plain text", "fb")).toBe("plain text");
     expect(messageFromBody("<html>oops</html>", "fb")).toBe("fb");
+  });
+});
+
+describe("ingestion, jobs and course intelligence routes", () => {
+  it("hits the documented paths with the right methods", async () => {
+    const { api, fetchMock } = client(() => jsonResponse({}));
+    await api.ingestDocument("d1");
+    await api.listSlides("d1");
+    await api.getJob("j1");
+    await api.retryJob("j1");
+    await api.listTopics("c1");
+    await api.rebuildTopics("c1");
+    await api.generateStudyNotes("c1");
+    await api.getStudyNotes("c1");
+    await api.getCoverage("c1");
+    await api.getUsage("c1");
+    const calls = fetchMock.mock.calls.map(([u, i]) => `${i!.method} ${String(u).replace("http://api.test", "")}`);
+    expect(calls).toEqual([
+      "POST /documents/d1/ingest",
+      "GET /documents/d1/slides",
+      "GET /jobs/j1",
+      "POST /jobs/j1/retry",
+      "GET /courses/c1/topics",
+      "POST /courses/c1/topics/rebuild",
+      "POST /courses/c1/study-notes/generate",
+      "GET /courses/c1/study-notes",
+      "GET /courses/c1/coverage",
+      "GET /courses/c1/usage",
+    ]);
+  });
+
+  it("encodes search queries", async () => {
+    const { api, fetchMock } = client(() => jsonResponse([]));
+    await api.search("c1", "bayes & priors", { kind: "all", k: 5 });
+    expect(fetchMock.mock.calls[0][0]).toBe("http://api.test/courses/c1/search?q=bayes+%26+priors&kind=all&k=5");
+  });
+});
+
+describe("401 and 403 handling", () => {
+  function authClient(
+    statuses: number[],
+    outcome: "retry" | "redirected" | "ignored",
+  ) {
+    let i = 0;
+    const fetchMock = vi.fn(async () => {
+      const s = statuses[Math.min(i++, statuses.length - 1)];
+      return s === 200 ? jsonResponse([]) : jsonResponse({ detail: "Not authenticated" }, s);
+    });
+    let token = 0;
+    const onUnauthorized = vi.fn(async () => outcome);
+    const api = createApiClient({
+      baseUrl: "http://api.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      getAuthHeaders: async () => ({ Authorization: `Bearer t${token++}` }),
+      onUnauthorized,
+    });
+    return { api, fetchMock, onUnauthorized };
+  }
+
+  it("refreshes and retries once with fresh headers", async () => {
+    const { api, fetchMock, onUnauthorized } = authClient([401, 200], "retry");
+    await expect(api.listCourses()).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onUnauthorized).toHaveBeenCalledWith({ attempt: 0, redirect: true });
+    const headers = fetchMock.mock.calls.map((c) => ((c as unknown as FetchArgs)[1]!.headers as Record<string, string>).Authorization);
+    expect(headers).toEqual(["Bearer t0", "Bearer t1"]);
+  });
+
+  it("asks for a redirect when the retry is still unauthorised, and never loops", async () => {
+    const { api, fetchMock, onUnauthorized } = authClient([401, 401, 401], "retry");
+    const err = await caught(api.listCourses());
+    expect(err.status).toBe(401);
+    expect(err.message).toBe("Not authenticated");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onUnauthorized.mock.calls.map((c) => (c as unknown as [{ attempt: number }])[0].attempt)).toEqual([0, 1]);
+  });
+
+  it("passes noLoginRedirect through", async () => {
+    const { api, onUnauthorized } = authClient([401], "ignored");
+    await caught(api.listCourses({ noLoginRedirect: true }));
+    expect(onUnauthorized).toHaveBeenCalledWith({ attempt: 0, redirect: false });
+  });
+
+  it("does not consult the auth handler for other errors", async () => {
+    const { api, onUnauthorized } = authClient([403], "retry");
+    const err = await caught(api.rebuildTopics("c1"));
+    expect(err.status).toBe(403);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("explains 403s as read-only access", () => {
+    expect(errorMessage(new ApiError("http", 403, "x", undefined), "fb")).toBe(FORBIDDEN_MESSAGE);
+    expect(errorMessage(new ApiError("http", 403, "x", { detail: "Demo courses are read-only" }), "fb")).toBe(
+      `${FORBIDDEN_MESSAGE} (Demo courses are read-only)`,
+    );
+    expect(errorMessage(new ApiError("http", 404, "Not found."), "fb")).toBe("Not found.");
+    expect(errorMessage(new Error("boom"), "fb")).toBe("fb");
   });
 });

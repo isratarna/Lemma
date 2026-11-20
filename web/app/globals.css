@@ -127,3 +127,42 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Indeterminate progress: a short bar sliding across. */
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.progress-indeterminate {
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+/* Reader: a slide region that a deep link landed on fades out after a moment. */
+@keyframes slide-flash {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.slide-flash {
+  animation: slide-flash 2.6s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Keep the highlight visible (no fade); the reader removes it after a few seconds. */
+  .slide-flash {
+    animation: none !important;
+  }
+  .progress-indeterminate {
+    animation: none !important;
+    transform: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+}

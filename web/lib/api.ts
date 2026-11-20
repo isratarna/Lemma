@@ -5,7 +5,13 @@
  * through `createApiClient` (or the default `api` instance), so errors are
  * always surfaced as `ApiError`.
  */
-import { getAuthHeaders, type AuthHeaders } from "./auth";
+import {
+  getAuthHeaders,
+  handleUnauthorized,
+  type AuthHeaders,
+  type UnauthorizedContext,
+  type UnauthorizedOutcome,
+} from "./auth";
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -18,17 +24,148 @@ export interface Course {
   id: string;
   title: string;
   created_at: string;
+  /**
+   * Demo courses are readable by anyone (signed in or not) and read-only.
+   * Optional: older backends don't send it. See lib/access.ts.
+   */
+  is_demo?: boolean;
+  /** If the backend says so explicitly: whether the current user may change the course. */
+  can_edit?: boolean;
 }
+
+export type DocumentStatus = "uploaded" | "processing" | "ready" | "failed";
 
 export interface Document {
   id: string;
   course_id: string;
   kind: DocumentKind;
   filename: string;
-  page_count: number | null;
-  /** Server-defined processing status, e.g. "ready". Treated as opaque. */
-  status: string;
+  /** 0 until a converted upload (e.g. PPTX) has been processed. */
+  page_count: number;
+  status: DocumentStatus;
+  /** 0..1 while processing; 1 when ready. */
+  progress: number;
+  /** Last ingestion error (kept while a retry is pending, and when failed). */
+  error: string | null;
+  slide_count: number;
   created_at: string;
+}
+
+export type JobStatus = "queued" | "running" | "done" | "failed";
+
+export interface Job {
+  id: string;
+  /** "ingest_document" | "rebuild_topics" | "generate_notes" | ... */
+  kind: string;
+  status: JobStatus;
+  progress: number;
+  error: string | null;
+  attempts: number;
+  max_attempts: number;
+  course_id: string | null;
+  document_id: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface Slide {
+  id: string;
+  document_id: string;
+  page: number;
+  index_on_page: number;
+  /** [x0, y0, x1, y1] normalised 0..1 to the page, origin top-left. */
+  bbox: [number, number, number, number];
+  /** 1-based, sequential across the deck. */
+  number: number;
+  title: string | null;
+  text: string;
+  ocr_used: boolean;
+}
+
+export interface Topic {
+  id: string;
+  course_id: string;
+  name: string;
+  description: string;
+  order: number;
+  slide_ids: string[];
+  /** Subset of slide_ids the topic model left out, attached here by position. */
+  backfilled_slide_ids?: string[];
+}
+
+export type SearchKind = "slides" | "past_paper" | "all";
+
+export interface SearchHit {
+  slide: Slide;
+  /** 0..1 (hybrid BM25 + vector). */
+  score: number;
+  snippet: string;
+}
+
+export interface UsageTotals {
+  calls: number;
+  cache_hits: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_creation_input_tokens: number;
+  cache_read_input_tokens: number;
+  cost_usd: number;
+  latency_ms: number;
+}
+
+export interface CourseUsage {
+  course_id: string;
+  total: UsageTotals;
+  by_purpose: (UsageTotals & { purpose: string })[];
+  by_model: (UsageTotals & { model: string })[];
+  /** Wall-clock time of finished jobs for this course, by job kind. */
+  processing: Record<string, { jobs: number; seconds: number }>;
+}
+
+export interface NotePoint {
+  text: string;
+  /** Never empty. */
+  slide_ids: string[];
+}
+
+export interface NoteSection {
+  id: string;
+  topic_id: string | null;
+  heading: string;
+  order: number;
+  points: NotePoint[];
+  skipped: { slide_id: string; reason: string }[];
+}
+
+export interface CoverageSlide {
+  slide_id: string;
+  document_id: string;
+  number: number;
+  title: string | null;
+  reason?: string | null;
+}
+
+export interface Coverage {
+  course_id: string;
+  generated: boolean;
+  complete: boolean;
+  total_slides: number;
+  slides_with_text: number;
+  cited_slides: number;
+  /** cited_slides / slides_with_text, 0..100. */
+  percent_cited: number;
+  skipped: CoverageSlide[];
+  no_text: CoverageSlide[];
+  missing: CoverageSlide[];
+  invalid_citations_dropped: number;
+}
+
+export interface StudyNotes {
+  course_id: string;
+  generated_at: string | null;
+  sections: NoteSection[];
+  coverage: Coverage;
 }
 
 /** One point: [x, y, pressure], x/y normalised 0..1 relative to the pad. */
@@ -124,19 +261,37 @@ export function messageFromBody(body: unknown, fallback: string): string {
   return fallback;
 }
 
+export const FORBIDDEN_MESSAGE =
+  "You can't change this course. Demo courses are read-only: sign in and create your own course to upload and edit.";
+
+/**
+ * A user-facing message for any error. A 403 always explains read-only access
+ * (with the server's reason, if it gave one), since it's the case people hit
+ * when they try to edit a demo course.
+ */
+export function errorMessage(e: unknown, fallback: string): string {
+  if (!isApiError(e)) return fallback;
+  if (e.status === 403) {
+    const detail = messageFromBody(e.body, "");
+    return detail && detail !== FORBIDDEN_MESSAGE ? `${FORBIDDEN_MESSAGE} (${detail})` : FORBIDDEN_MESSAGE;
+  }
+  return e.message || fallback;
+}
+
 function defaultStatusMessage(status: number): string {
   switch (status) {
     case 400:
       return "The request was invalid.";
     case 401:
+      return "Please sign in to continue.";
     case 403:
-      return "You don't have access to this.";
+      return FORBIDDEN_MESSAGE;
     case 404:
       return "Not found.";
     case 413:
       return "That file is too large.";
     case 415:
-      return "Unsupported file type. Only PDF files can be uploaded for now.";
+      return "Unsupported file type. Upload a PDF or a PowerPoint (.pptx) file.";
     case 422:
       return "Some fields were invalid.";
     default:
@@ -161,26 +316,49 @@ export interface ApiClientOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
   getAuthHeaders?: () => Promise<AuthHeaders>;
+  /**
+   * Called on a 401: refresh the token and retry once, send the browser to
+   * /login, or let the error through. Defaults to lib/auth's handler, or to
+   * "let it through" when a custom `getAuthHeaders` is given (tests).
+   */
+  onUnauthorized?: (ctx: UnauthorizedContext) => Promise<UnauthorizedOutcome>;
 }
 
 export interface RequestOptions {
   signal?: AbortSignal;
   /** Let the request outlive the page (used when flushing on unload). */
   keepalive?: boolean;
+  /** Don't go to /login on a 401 (for calls that handle anonymous visitors themselves). */
+  noLoginRedirect?: boolean;
 }
+
+type SendInit = { body?: BodyInit; json?: unknown; accept?: string } & RequestOptions;
 
 export function createApiClient(options: ApiClientOptions = {}) {
   const baseUrl = (options.baseUrl ?? resolveApiBaseUrl()).replace(/\/+$/, "");
   const doFetch: typeof fetch = options.fetch ?? ((...args) => globalThis.fetch(...args));
   const authHeaders = options.getAuthHeaders ?? getAuthHeaders;
+  const onUnauthorized =
+    options.onUnauthorized ??
+    (options.getAuthHeaders
+      ? async (): Promise<UnauthorizedOutcome> => "ignored"
+      : handleUnauthorized);
 
   const url = (path: string) => `${baseUrl}${path}`;
 
-  async function request(
-    method: string,
-    path: string,
-    init: { body?: BodyInit; json?: unknown; accept?: string } & RequestOptions = {},
-  ): Promise<Response> {
+  async function request(method: string, path: string, init: SendInit = {}): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await send(method, path, init);
+      if (res.ok) return res;
+      if (res.status === 401) {
+        const outcome = await onUnauthorized({ attempt, redirect: !init.noLoginRedirect });
+        if (outcome === "retry" && attempt === 0) continue;
+      }
+      throw await httpError(res);
+    }
+  }
+
+  async function send(method: string, path: string, init: SendInit): Promise<Response> {
     const headers: Record<string, string> = { ...(await authHeaders()) };
     if (init.accept) headers.Accept = init.accept;
     let body = init.body;
@@ -209,33 +387,30 @@ export function createApiClient(options: ApiClientOptions = {}) {
       );
     }
 
-    if (!res.ok) {
-      let parsed: unknown = undefined;
-      try {
-        const text = await res.text();
-        try {
-          parsed = text ? JSON.parse(text) : undefined;
-        } catch {
-          parsed = text;
-        }
-      } catch {
-        // Body unreadable; fall back to the status message.
-      }
-      throw new ApiError(
-        "http",
-        res.status,
-        messageFromBody(parsed, defaultStatusMessage(res.status)),
-        parsed,
-      );
-    }
     return res;
   }
 
-  async function json<T>(
-    method: string,
-    path: string,
-    init: Parameters<typeof request>[2] = {},
-  ): Promise<T> {
+  async function httpError(res: Response): Promise<ApiError> {
+    let parsed: unknown = undefined;
+    try {
+      const text = await res.text();
+      try {
+        parsed = text ? JSON.parse(text) : undefined;
+      } catch {
+        parsed = text;
+      }
+    } catch {
+      // Body unreadable; fall back to the status message.
+    }
+    return new ApiError(
+      "http",
+      res.status,
+      messageFromBody(parsed, defaultStatusMessage(res.status)),
+      parsed,
+    );
+  }
+
+  async function json<T>(method: string, path: string, init: SendInit = {}): Promise<T> {
     const res = await request(method, path, { accept: "application/json", ...init });
     try {
       return (await res.json()) as T;
@@ -292,6 +467,40 @@ export function createApiClient(options: ApiClientOptions = {}) {
         `/documents/${enc(documentId)}/pages/${page}/notes/${side}`,
         { json: { text: note.text, strokes: note.strokes }, ...o },
       ),
+
+    // -- ingestion and jobs --------------------------------------------------------
+    /** Re-run ingestion; returns the queued job (or the one already active). */
+    ingestDocument: (documentId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/documents/${enc(documentId)}/ingest`, o),
+    listSlides: (documentId: string, o?: RequestOptions) =>
+      json<Slide[]>("GET", `/documents/${enc(documentId)}/slides`, o),
+    getJob: (jobId: string, o?: RequestOptions) => json<Job>("GET", `/jobs/${enc(jobId)}`, o),
+    /** Re-queue a failed job (409 unless it failed). */
+    retryJob: (jobId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/jobs/${enc(jobId)}/retry`, o),
+
+    // -- course intelligence -------------------------------------------------------
+    listTopics: (courseId: string, o?: RequestOptions) =>
+      json<Topic[]>("GET", `/courses/${enc(courseId)}/topics`, o),
+    rebuildTopics: (courseId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/courses/${enc(courseId)}/topics/rebuild`, o),
+    generateStudyNotes: (courseId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/courses/${enc(courseId)}/study-notes/generate`, o),
+    getStudyNotes: (courseId: string, o?: RequestOptions) =>
+      json<StudyNotes>("GET", `/courses/${enc(courseId)}/study-notes`, o),
+    getCoverage: (courseId: string, o?: RequestOptions) =>
+      json<Coverage>("GET", `/courses/${enc(courseId)}/coverage`, o),
+    search: (
+      courseId: string,
+      q: string,
+      { kind = "slides", k = 10 }: { kind?: SearchKind; k?: number } = {},
+      o?: RequestOptions,
+    ) => {
+      const qs = new URLSearchParams({ q, kind, k: String(k) });
+      return json<SearchHit[]>("GET", `/courses/${enc(courseId)}/search?${qs}`, o);
+    },
+    getUsage: (courseId: string, o?: RequestOptions) =>
+      json<CourseUsage>("GET", `/courses/${enc(courseId)}/usage`, o),
   };
 }
 

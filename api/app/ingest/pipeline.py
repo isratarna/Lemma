@@ -23,6 +23,7 @@ from app.ai.tracking import TrackedLLM, record_usage
 from app.ingest.chunking import chunk_slide
 from app.ingest.layout import analyse_page, render_region
 from app.ingest.ocr import ocr_image
+from app.ingest.pptx import ensure_pdf
 from app.models import Chunk, Document, DocumentPage, Slide
 from app.services import Services
 
@@ -83,7 +84,14 @@ def ingest_document(  # noqa: PLR0915 - one linear pipeline reads best in one pl
         document.status = "processing"
         document.progress = 0.02
         session.commit()
-        pdf = _open_pdf(services, document)
+    # PPTX uploads become a PDF here, outside any DB session (it can take a while).
+    ensure_pdf(
+        services,
+        document_id,
+        storage_key=document.storage_key,
+        content_type=document.content_type,
+    )
+    pdf = _open_pdf(services, document)
 
     llm = TrackedLLM(
         services.llm,

@@ -1,10 +1,13 @@
 """Application settings, read from environment variables (or ``api/.env``)."""
 
+import json
+import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parent.parent
 
@@ -79,6 +82,77 @@ class Settings(BaseSettings):
     # images or vector graphics to read).
     ocr_min_chars: int = 12
     ocr_dpi: int = 150
+
+    # --- Auth (app/auth) ---
+    # "dev": every request is the single dev user (DEV_USER_EMAIL), no login.
+    # "supabase": requests need `Authorization: Bearer <Supabase access token>`.
+    auth_mode: Literal["dev", "supabase"] = "dev"
+    # https://<project-ref>.supabase.co. Signing keys come from
+    # {SUPABASE_URL}/auth/v1/.well-known/jwks.json, and the issuer is {SUPABASE_URL}/auth/v1.
+    supabase_url: str | None = None
+    # Legacy shared secret (HS256 tokens). Only needed while the project still issues them.
+    supabase_jwt_secret: str | None = None
+    supabase_jwt_audience: str = "authenticated"
+    # Override when tokens carry another issuer (e.g. a custom auth domain).
+    supabase_jwt_issuer: str | None = None
+    # Clock skew allowed on exp / iat / nbf.
+    auth_leeway_seconds: float = 10.0
+    # The JWKS is cached this long; an unknown `kid` refetches it, at most once per
+    # AUTH_JWKS_MIN_REFRESH_SECONDS (so random kids can't hammer Supabase).
+    auth_jwks_cache_seconds: float = 600.0
+    auth_jwks_min_refresh_seconds: float = 30.0
+    auth_jwks_timeout_seconds: float = 5.0
+    # Public demo: anonymous GETs may read these courses; every write on them is 403.
+    # Comma-separated or a JSON list of course UUIDs.
+    demo_course_ids: Annotated[list[uuid.UUID], NoDecode] = []
+
+    # --- PPTX conversion (app/convert) ---
+    # Converter name: "soffice" (LibreOffice headless). Tests register fakes.
+    pptx_converter: str = "soffice"
+    soffice_binary: str = "soffice"
+    pptx_convert_timeout_seconds: float = 180.0
+
+    # --- Blob storage backend (app/storage.py, app/storage_supabase.py) ---
+    # "local": files under STORAGE_DIR (dev, or a single machine with a volume).
+    # "supabase": a private Supabase Storage bucket, shared by the API and the workers.
+    storage_backend: Literal["local", "supabase"] = "local"
+    supabase_service_role_key: str | None = None
+    supabase_storage_bucket: str = "documents"
+
+    @field_validator("demo_course_ids", mode="before")
+    @classmethod
+    def _parse_id_list(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = value.strip()
+            if value.startswith("["):
+                return json.loads(value)
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _strip_slash(cls, value: str | None) -> str | None:
+        return value.rstrip("/") if value else value
+
+    @model_validator(mode="after")
+    def _check_supabase(self) -> "Settings":
+        if self.auth_mode == "supabase" and not self.supabase_url:
+            raise ValueError("AUTH_MODE=supabase needs SUPABASE_URL")
+        if self.storage_backend == "supabase" and not (
+            self.supabase_url and self.supabase_service_role_key
+        ):
+            raise ValueError(
+                "STORAGE_BACKEND=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
+            )
+        return self
+
+    # --- Past papers, answers, quizzes (app/papers, app/quiz) ---
+    # false: reference answers and generated quiz questions skip the code-execution verifier
+    # (the "verifier on vs off" ablation in PLAN.md section 5).
+    verifier_enabled: bool = True
+    # Also run the verifier's independent second solution on reference answers (about 2x
+    # the verifier cost; the slide checker always does).
+    verifier_independent_check: bool = False
 
 
 @lru_cache

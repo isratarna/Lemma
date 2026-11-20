@@ -5,6 +5,7 @@ import uuid
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
+from app.convert import ConversionFailed
 from app.ingest.pipeline import ingest_document, mark_failed
 from app.ingest.topics import rebuild_topics
 from app.jobs.queue import JobContext, dispatch, enqueue, job_handler
@@ -20,6 +21,12 @@ def _ingest(ctx: JobContext) -> None:
     document_id = uuid.UUID(ctx.payload["document_id"])
     try:
         ingest_document(ctx.services, document_id, job_id=ctx.job_id, progress=ctx.set_progress)
+    except ConversionFailed as exc:
+        # Deterministic (no converter installed, or LibreOffice can't read the file):
+        # fail now instead of retrying. POST /documents/{id}/ingest runs it again.
+        mark_failed(ctx.services, document_id, str(exc), final=True)
+        ctx.attempt = ctx.max_attempts  # execute() then records the job as failed, no retry
+        raise
     except Exception as exc:
         mark_failed(
             ctx.services,
