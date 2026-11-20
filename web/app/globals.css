@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. The theme follows the OS by default; the toggle in the header
+ * pins it by setting data-theme="light" | "dark" on <html> (see lib/theme.ts).
+ */
+:root {
+  color-scheme: light;
+  --canvas: #f6f5f1;
+  --surface: #ffffff;
+  --surface-muted: #efede7;
+  --line: #e0ddd5;
+  --line-strong: #c9c5bb;
+  --fg: #1d2126;
+  --fg-muted: #5a5f67;
+  --accent: #2d5b88;
+  --accent-hover: #244b71;
+  --accent-soft: #e4ecf5;
+  --accent-fg: #ffffff;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --success: #2c7a4b;
+  --warning: #9a5b0b;
+  --warning-soft: #fcf1df;
+  --pad: #fffdf7;
+  --pad-rule: rgb(45 91 136 / 0.08);
+  --page-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #141619;
+    --surface: #1c1f23;
+    --surface-muted: #23272c;
+    --line: #2f343b;
+    --line-strong: #434a53;
+    --fg: #e6e4df;
+    --fg-muted: #a1a5ac;
+    --accent: #8fb5dc;
+    --accent-hover: #a9c7e6;
+    --accent-soft: #23303d;
+    --accent-fg: #0e1620;
+    --danger: #f08b80;
+    --danger-soft: #3a2220;
+    --success: #7cc59a;
+    --warning: #e7b36a;
+    --warning-soft: #3a2e1c;
+    --pad: #1a1d21;
+    --pad-rule: rgb(143 181 220 / 0.07);
+    --page-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #141619;
+  --surface: #1c1f23;
+  --surface-muted: #23272c;
+  --line: #2f343b;
+  --line-strong: #434a53;
+  --fg: #e6e4df;
+  --fg-muted: #a1a5ac;
+  --accent: #8fb5dc;
+  --accent-hover: #a9c7e6;
+  --accent-soft: #23303d;
+  --accent-fg: #0e1620;
+  --danger: #f08b80;
+  --danger-soft: #3a2220;
+  --success: #7cc59a;
+  --warning: #e7b36a;
+  --warning-soft: #3a2e1c;
+  --pad: #1a1d21;
+  --pad-rule: rgb(143 181 220 / 0.07);
+  --page-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-pad: var(--pad);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Faint ruled lines on margin pads, like a notebook margin. */
+.pad-ruled {
+  background-color: var(--pad);
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--pad-rule) 0);
+  background-size: 100% 1.75rem;
+}
+
+.page-shadow {
+  box-shadow: var(--page-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

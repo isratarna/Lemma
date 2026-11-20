@@ -1,0 +1,33 @@
+[project]
+name = "marginalia-api"
+version = "0.1.0"
+description = "Marginalia backend API"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "storage"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "C4", "RUF", "PT", "PL", "S"]
+ignore = [
+    "PLR2004", # magic values are fine in validation code and tests
+    "PLR0913", # FastAPI endpoints take many injected params
+    "PLR0911",
+    "PLR0917", # same, positional
+    "RUF012",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+"alembic/versions/**" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+known-third-party = ["alembic"]  # not the local alembic/ dir
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning:app.*"]

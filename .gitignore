@@ -1,0 +1,10 @@
+# --- api (Python backend) ---
+api/.venv/
+api/.env
+api/dev.db
+api/dev.db-journal
+api/storage/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/

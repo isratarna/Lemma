@@ -1,0 +1,75 @@
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+
+type Variant = "primary" | "secondary" | "ghost";
+
+const variants: Record<Variant, string> = {
+  primary:
+    "bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-50 border border-transparent",
+  secondary:
+    "bg-surface text-fg border border-line hover:border-line-strong hover:bg-surface-muted disabled:opacity-50",
+  ghost: "text-fg hover:bg-surface-muted border border-transparent disabled:opacity-40",
+};
+
+export function Button({
+  variant = "secondary",
+  className = "",
+  type = "button",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return (
+    <button
+      type={type}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+export function Spinner({ label = "Loading" }: { label?: string }) {
+  return (
+    <span role="status" className="inline-flex items-center gap-2 text-sm text-fg-muted">
+      <span
+        aria-hidden
+        className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-accent"
+      />
+      {label}…
+    </span>
+  );
+}
+
+export function ErrorMessage({
+  children,
+  onRetry,
+}: {
+  children: ReactNode;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
+    >
+      <span>{children}</span>
+      {onRetry && (
+        <Button variant="secondary" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-dashed border-line-strong px-6 py-10 text-center">
+      <p className="font-medium">{title}</p>
+      {children && <div className="mt-1 text-sm text-fg-muted">{children}</div>}
+    </div>
+  );
+}
+
+export function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}

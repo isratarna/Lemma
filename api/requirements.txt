@@ -1,0 +1,12 @@
+# Runtime dependencies (pinned; verified on Python 3.14.7).
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pydantic==2.14.4
+pydantic-settings==2.16.3
+SQLAlchemy==2.1.9
+alembic==1.20.1
+pypdf==7.1.1
+# Postgres driver for production (not needed for the default SQLite dev DB):
+# psycopg[binary]==<pin when deploying>
