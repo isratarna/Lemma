@@ -6,7 +6,9 @@ per-page layout extraction, slide splitting for multi-slide pages, OCR for image
 slides, hybrid search, course topic extraction, a DB-backed job queue and an AI usage ledger.
 
 Stack: FastAPI, SQLAlchemy 2 (typed ORM), Alembic, Pydantic v2 + pydantic-settings, pypdf,
-PyMuPDF (layout + rendering), the Anthropic SDK (Claude), Voyage AI embeddings (optional).
+PyMuPDF (layout + rendering), the Anthropic SDK (Claude), an OpenAI-compatible client for free
+and local models (Gemini, Groq, OpenRouter, GitHub Models, Ollama), Voyage AI embeddings
+(optional).
 SQLite for local dev; the schema is Postgres-compatible (UUID keys, timezone-aware timestamps,
 JSON that becomes JSONB on Postgres) for production on Supabase.
 
@@ -24,9 +26,24 @@ alembic upgrade head                     # creates api/dev.db
 uvicorn app.main:app --reload            # http://localhost:8000, docs at /docs
 ```
 
-Without `ANTHROPIC_API_KEY` the app runs fully offline on `FakeLLM` (deterministic placeholder
-topics, no OCR) and logs a loud warning at startup. With `INLINE_JOBS=true` (the default)
-ingestion runs in the API process right after each upload, so no worker is needed in dev.
+Without `ANTHROPIC_API_KEY` or `AI_BACKENDS` the app runs fully offline on `FakeLLM`
+(deterministic placeholder topics, no OCR) and logs a loud warning at startup. With
+`INLINE_JOBS=true` (the default) ingestion runs in the API process right after each upload, so no
+worker is needed in dev.
+
+### Free and local models (no Anthropic key)
+
+`app/ai/openai_compat.py` talks to any OpenAI-compatible `/chat/completions` endpoint.
+
+- **Dev on your laptop, free:** install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`
+  and `ollama pull qwen2.5:3b`, then set `AI_BACKENDS=ollama`.
+- **Free launch tier:** set e.g. `AI_BACKENDS=gemini,groq,openrouter` with each backend's API key.
+  The backends are tried in that order. When one is rate limited or down, the next one takes over.
+  Only the last backend waits out a 429. Image prompts skip backends without vision.
+
+Free-tier model names and limits change often. Check them before launch and override the preset
+with `AI_BACKEND_MODELS`. These calls are recorded in the ledger with cost 0. Free tiers may use
+prompts to improve their models, so tell users before their slides are sent to one.
 
 ### Worker (production, or `INLINE_JOBS=false`)
 
@@ -53,9 +70,14 @@ Configuration comes from environment variables or `api/.env` (see `.env.example`
 | `MAX_UPLOAD_BYTES` | 50 MB |
 | `MAX_JSON_BODY_BYTES` | 2 MB (every non-upload request body, incl. note autosave) |
 | `ANTHROPIC_API_KEY` | unset. Enables Claude |
-| `AI_PROVIDER` | unset: `claude` if `ANTHROPIC_API_KEY` is set, else `fake` (with a warning). Values `claude`, `fake` |
+| `AI_PROVIDER` | unset: `claude` if `ANTHROPIC_API_KEY` is set, else `openai_compat` if `AI_BACKENDS` is set, else `fake` (with a warning). Values `claude`, `openai_compat`, `fake` |
+| `AI_BACKENDS` | empty. Free/local backends in fallback order: `gemini`, `groq`, `openrouter`, `github`, `ollama` |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `GITHUB_TOKEN` | unset. A backend with no key is skipped (Ollama needs none) |
+| `OLLAMA_BASE_URL` | `http://localhost:11434/v1` |
+| `AI_BACKEND_MODELS` | `{}`. JSON overrides per backend: `fast`, `smart`, `vision`, `base_url` |
 | `AI_MODEL_SMART` / `AI_MODEL_FAST` | `claude-sonnet-5-5` / `claude-haiku-5-5` (tiers "smart" / "fast") |
 | `AI_MAX_RETRIES` / `AI_TIMEOUT_SECONDS` | 4 / 120 (SDK retries with backoff on 429, 5xx, network errors) |
+| `AI_SERVER_FALLBACKS` | `false`. `true` re-runs a declined Sonnet request on another model (off so eval numbers come from one model) |
 | `VOYAGE_API_KEY` | unset. Enables Voyage AI embeddings |
 | `EMBEDDER` | unset: `voyage` if `VOYAGE_API_KEY` is set, else `local` (hashed vectors, offline) |
 | `VOYAGE_MODEL` | `voyage-3.5` (1024 dims) |
@@ -148,7 +170,9 @@ api/
     storage.py       Storage protocol + LocalStorage
     services.py      Services container (settings, sessions, storage, LLM, embedder, vectors)
     worker.py        python -m app.worker
-    ai/              base.py (LLM / Embedder protocols, Usage), claude.py, fake.py,
+    ai/              base.py (LLM / Embedder protocols, Usage), factory.py (provider choice),
+                     claude.py, openai_compat.py (free/local backends + fallback chain),
+                     fake.py,
                      embeddings.py (Voyage, Local), tracking.py (ledger + result cache),
                      vectors.py (JSON / pgvector), search.py (BM25 + cosine), pricing.py
     ingest/          layout.py (blocks, slide regions), pipeline.py, ocr.py, chunking.py,

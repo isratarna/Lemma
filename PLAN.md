@@ -61,8 +61,9 @@ Most student projects show features. This one should show **measured results**:
 | Citation precision | % of cited slides that actually support the claim (a sample, judged by hand) |
 | OCR quality | Character error rate on scanned papers (and on handwriting, for the stretch goal) |
 | Cost and latency | $ and seconds per course processed |
+| **Baseline: plain chat** | Give plain ChatGPT/Claude the same slides and past papers, then score it on coverage, answer correctness and citation precision alongside Marginalia |
 
-Report the ablations: RAG vs no RAG, verifier on vs off. A single chart where "the verifier cut maths errors from X% to Y%" is worth more than ten features.
+Report the ablations: RAG vs no RAG, verifier on vs off, and Marginalia vs plain chat. The plain-chat baseline answers "why not just use ChatGPT?" with numbers (see the Proof section in [README.md](README.md)). A single chart where "the verifier cut maths errors from X% to Y%" is worth more than ten features.
 
 ## 6. Portfolio deliverables
 
@@ -104,12 +105,23 @@ At small scale this mostly fits in free tiers (Supabase, Render or Fly.io) or co
 | Codex, Gemini CLI | Support MCP servers |
 | Gemini app | Unclear; verify before claiming support |
 
+**Students with no AI subscription or API key:** the free tier runs on open and free models, so it costs nothing to run.
+
+- **Development:** a local model through Ollama (for example Qwen 2.5 7B). It is free but only serves the developer's own machine.
+- **Demo and launch:** free API tiers (Gemini, Groq, OpenRouter, GitHub Models) chained in order. When one hits its rate limit, the next one takes over.
+- **Limits:** a strict usage cap per student, such as a few courses a month, so the free quotas last. Per-slide caching means a course processed once serves every student in it.
+- **Quality:** these models are weaker than Claude Sonnet, so the verifier matters even more here. Use them first for mapping and classification.
+- **Privacy:** free tiers may use prompts for training, so tell students before their slides go to one.
+- **No model training.** Training a model from scratch is out of reach. A LoRA fine-tune of an open model is possible later, once real usage data exists.
+
+Free-tier limits and model names change often, so check them before launch.
+
 **Pricing model:**
 
-- **Free:** the MCP server with a usage limit, such as a few courses per student.
-- **Paid, optional later:** the hosted web app with margin ink, for students who don't bring their own AI.
+- **Free:** the MCP server with a usage limit, such as a few courses per student. Students with no AI of their own get the free-model tier above, with its own limit.
+- **Paid, optional later:** the hosted web app with margin ink, running on Claude, for students who don't bring their own AI.
 
-Students with an AI subscription don't pay twice, and the free tier stays cheap because the server only runs the checks, not the AI generation.
+Students with an AI subscription don't pay twice, and the free tier stays cheap because the server only runs the checks and free models, not paid AI generation.
 
 ---
 
