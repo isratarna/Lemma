@@ -85,3 +85,35 @@ TOPIC_SLIDES: list[tuple[str, list[str]]] = [
     ("Markov chains", ["transition matrix", "steady state", "absorbing states"]),
     ("Central limit theorem", ["sums of random variables", "normal approximation"]),
 ]
+
+
+def paper(pages: list[list[str]], *, line_gap: float = 20.0) -> bytes:
+    """A typed exam paper: portrait pages, one text line each (no slide frames)."""
+    doc = pymupdf.open()
+    for lines in pages:
+        page = doc.new_page(width=PORTRAIT[0], height=PORTRAIT[1])
+        y = 60.0
+        for line in lines:
+            page.insert_text((56, y), line, fontsize=11)
+            y += line_gap
+    return doc.tobytes()
+
+
+#: A two-page past paper on the TOPIC_SLIDES course: 3 questions, 6 leaf (sub)questions.
+PAPER_PAGES: list[list[str]] = [
+    [
+        "Probability Final Exam, Fall 2019",
+        "Answer all questions. Calculators are allowed.",
+        "1. Counting with permutations and combinations. [6 marks]",
+        "(a) How many combinations of 2 items from 4 are there? [3 marks]",
+        "(b) Use the binomial coefficient to count subsets of size 3 from 5. [3 marks]",
+        "2. State Bayes rule and the total probability theorem. [4 marks]",
+    ],
+    [
+        "3. Arrivals follow a Poisson distribution with rate lambda 2 per hour.",
+        "(a) Find the Poisson PMF at zero arrivals. [2 marks]",
+        "(b) Markov chains: give the transition matrix steady state.",
+        "(i) Define an absorbing state. [2 marks]",
+        "(ii) Compute the steady state of the chain. [3 marks]",
+    ],
+]

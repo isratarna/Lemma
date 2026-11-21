@@ -106,6 +106,25 @@ def _bearer_token(request: Request) -> str | None:
     return token
 
 
+def _targets_demo_course(request: Request, db: Session, demo: frozenset[uuid.UUID]) -> bool:
+    """Whether an anonymous write's path names a demo course (``course_id``) or a document
+    in one (``document_id``). Only used to pick 403 over 401; never grants anything."""
+    params = request.path_params
+    try:
+        if "course_id" in params:
+            return uuid.UUID(str(params["course_id"])) in demo
+        if "document_id" in params:
+            course_id = db.scalar(
+                select(Document.course_id).where(
+                    Document.id == uuid.UUID(str(params["document_id"]))
+                )
+            )
+            return course_id in demo
+    except ValueError:
+        return False
+    return False
+
+
 def get_current_user(request: Request, db: DbSession) -> User:
     """The user making the request, with its :class:`Access` attached (see module doc)."""
     settings: Settings = request.app.state.settings
@@ -122,6 +141,9 @@ def get_current_user(request: Request, db: DbSession) -> User:
             return attach(
                 anonymous_user(), Access(anonymous=True, read_request=True, demo_course_ids=demo)
             )
+        if demo and _targets_demo_course(request, db, demo):
+            # The demo is read-only for everyone; say so rather than "sign in".
+            raise demo_read_only()
         raise unauthorized("Not authenticated", error=None)
     try:
         claims = get_token_verifier(request).verify(token)

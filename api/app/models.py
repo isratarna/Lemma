@@ -599,6 +599,8 @@ class Quiz(Base):
     topic_ids: Mapped[list[str]] = mapped_column(JSONType, default=list)
     status: Mapped[str] = mapped_column(String(16), default="building")
     error: Mapped[str | None] = mapped_column(Text, default=None)
+    # Remarks from the build, e.g. "Only 3 past-paper question(s) match the chosen topics."
+    notes: Mapped[list[str]] = mapped_column(JSONType, default=list)
     job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL"), default=None
     )

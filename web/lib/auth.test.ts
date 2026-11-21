@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loginHref, parseOAuthProviders, readSupabaseConfig, safeNextPath } from "./auth-config";
 import { courseAccess } from "./access";
-import { createAuthHeaderProvider, createUnauthorizedHandler, type SessionSource } from "./auth";
+import { createAuthHeaderProvider, createUnauthorizedHandler, type SessionLike, type SessionSource } from "./auth";
 
 const NOW = 1_800_000_000_000; // ms
 const inSeconds = (s: number) => Math.floor(NOW / 1000) + s;
@@ -94,10 +94,11 @@ describe("createAuthHeaderProvider", () => {
   });
 
   it("shares one refresh between concurrent callers", async () => {
-    let resolve!: (v: { access_token: string }) => void;
+    let resolve!: (v: SessionLike | null) => void;
+    const refreshSession = vi.fn(() => new Promise<SessionLike | null>((r) => (resolve = r)));
     const s: SessionSource = {
       getSession: async () => ({ access_token: "old", expires_at: inSeconds(1) }),
-      refreshSession: vi.fn(() => new Promise((r) => (resolve = r))),
+      refreshSession,
     };
     const p = createAuthHeaderProvider(s, () => NOW);
     const a = p.getHeaders();
@@ -107,7 +108,7 @@ describe("createAuthHeaderProvider", () => {
     resolve({ access_token: "new" });
     await expect(a).resolves.toEqual({ Authorization: "Bearer new" });
     await expect(b).resolves.toBe(true);
-    expect(s.refreshSession).toHaveBeenCalledTimes(1);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -178,5 +179,13 @@ describe("courseAccess", () => {
 
   it("stays read-only while the session loads", () => {
     expect(courseAccess(own, { status: "loading" }).readOnly).toBe(true);
+  });
+
+  it("treats courses listed in GET /me's demo ids as demos, in dev mode too", () => {
+    const ids = new Set(["c-demo"]);
+    expect(courseAccess({ id: "c-demo" }, { status: "dev" }, ids)).toEqual({ demo: true, readOnly: true });
+    expect(courseAccess({ id: "c-mine" }, { status: "dev" }, ids)).toEqual({ demo: false, readOnly: false });
+    const user = { status: "signed_in", userId: "u1", email: null } as const;
+    expect(courseAccess({ id: "c-demo" }, user, ids)).toEqual({ demo: true, readOnly: true });
   });
 });

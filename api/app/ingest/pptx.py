@@ -68,7 +68,10 @@ def ensure_pdf(
 
 def _page_count(path: Path) -> int:
     try:
-        with pymupdf.open(str(path)) as pdf:
+        # From bytes, not the path: when opening fails, PyMuPDF keeps the file handle
+        # alive with the exception, and on Windows the temp-dir cleanup then fails with a
+        # PermissionError that hides this ConversionError.
+        with pymupdf.open(stream=path.read_bytes(), filetype="pdf") as pdf:
             pages = pdf.page_count
     except Exception as exc:
         raise ConversionError(f"The converted PDF could not be read: {exc}") from exc

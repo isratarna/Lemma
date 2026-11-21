@@ -11,6 +11,7 @@ topics by id, else by name (case and punctuation insensitive).
 
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -81,61 +82,86 @@ def _uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
-def import_labels(session: Session, course_id: uuid.UUID, data: dict[str, Any]) -> dict[str, Any]:
-    """Apply gold labels. Items without ``topic_ids`` and ``topics`` are ignored; an empty
-    list clears the question's label. An item naming an unknown topic is not applied (a
-    partial label would distort the eval) and is reported. Does not commit."""
+@dataclass
+class _Lookup:
+    topic_ids: set[uuid.UUID]
+    topic_by_name: dict[str, uuid.UUID]
+    docs: dict[uuid.UUID, Document]
+    doc_by_name: dict[str, uuid.UUID]
+    by_id: dict[uuid.UUID, Question]
+    by_doc_label: dict[tuple[uuid.UUID, str], Question]
+
+
+def _lookup(session: Session, course_id: uuid.UUID) -> _Lookup:
     topics = store.course_topics(session, course_id)
-    topic_ids = {t.id for t in topics}
-    by_name = {_norm(t.name): t.id for t in topics}
     docs = _documents(session, course_id)
     doc_by_name: dict[str, uuid.UUID] = {}
     for d in sorted(docs.values(), key=lambda d: d.created_at):
         doc_by_name.setdefault(d.filename, d.id)
     qs = store.questions_of(session, course_id=course_id)
-    by_id = {q.id: q for q in qs}
-    by_doc_label = {(q.document_id, q.label): q for q in qs}
+    return _Lookup(
+        topic_ids={t.id for t in topics},
+        topic_by_name={_norm(t.name): t.id for t in topics},
+        docs=docs,
+        doc_by_name=doc_by_name,
+        by_id={q.id: q for q in qs},
+        by_doc_label={(q.document_id, q.label): q for q in qs},
+    )
 
+
+def _match_question(item: dict[str, Any], lk: _Lookup) -> Question | None:
+    qid = _uuid(item.get("question_id"))
+    if qid is not None and qid in lk.by_id:
+        return lk.by_id[qid]
+    doc_id = _uuid(item.get("document_id"))
+    if doc_id not in lk.docs:
+        doc_id = lk.doc_by_name.get(str(item.get("paper") or ""))
+    if doc_id is None:
+        return None
+    return lk.by_doc_label.get((doc_id, str(item.get("label") or "")))
+
+
+def _resolve_topics(item: dict[str, Any], lk: _Lookup) -> tuple[list[uuid.UUID], list[str]]:
+    """(topic ids, unresolvable entries). Ids win when ``topic_ids`` is non-empty; each
+    entry of either list may be an id or a topic name."""
+    raw = item.get("topic_ids") or item.get("topics") or []
+    wanted: list[uuid.UUID] = []
+    bad: list[str] = []
+    for entry in raw if isinstance(raw, list) else [raw]:
+        tid = _uuid(entry)
+        if tid is None or tid not in lk.topic_ids:
+            tid = lk.topic_by_name.get(_norm(str(entry)))
+        if tid is None:
+            bad.append(str(entry))
+        else:
+            wanted.append(tid)
+    return wanted, bad
+
+
+def import_labels(session: Session, course_id: uuid.UUID, data: dict[str, Any]) -> dict[str, Any]:
+    """Apply gold labels. Items without ``topic_ids`` and ``topics`` are ignored; an empty
+    list clears the question's label. An item naming an unknown topic is not applied (a
+    partial label would distort the eval) and is reported. Does not commit."""
+    lk = _lookup(session, course_id)
     matched = updated = cleared = 0
     unmatched: list[dict[str, Any]] = []
     unknown: list[str] = []
-    for item in data.get("questions", []):
+    items = data.get("questions", []) if isinstance(data, dict) else []
+    for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict) or ("topic_ids" not in item and "topics" not in item):
             continue
-        q: Question | None = by_id.get(_uuid(item.get("question_id")))  # type: ignore[arg-type]
-        if q is None:
-            doc_id = _uuid(item.get("document_id"))
-            if doc_id not in docs:
-                doc_id = doc_by_name.get(str(item.get("paper") or ""))
-            label = str(item.get("label") or "")
-            q = by_doc_label.get((doc_id, label)) if doc_id else None  # type: ignore[arg-type]
+        q = _match_question(item, lk)
         if q is None:
             unmatched.append(
-                {"question_id": item.get("question_id"), "paper": item.get("paper"),
-                 "label": item.get("label")}
+                {
+                    "question_id": item.get("question_id"),
+                    "paper": item.get("paper"),
+                    "label": item.get("label"),
+                }
             )
             continue
         matched += 1
-        wanted: list[uuid.UUID] = []
-        bad: list[str] = []
-        raw_ids = item.get("topic_ids") or []
-        raw_names = item.get("topics") or []
-        if raw_ids:
-            for raw in raw_ids:
-                tid = _uuid(raw)
-                if tid in topic_ids:
-                    wanted.append(tid)  # type: ignore[arg-type]
-                elif (by_name_id := by_name.get(_norm(str(raw)))) is not None:
-                    wanted.append(by_name_id)
-                else:
-                    bad.append(str(raw))
-        else:
-            for name in raw_names:
-                tid = by_name.get(_norm(str(name)))
-                if tid is None:
-                    bad.append(str(name))
-                else:
-                    wanted.append(tid)
+        wanted, bad = _resolve_topics(item, lk)
         if bad:
             unknown.extend(bad)
             continue

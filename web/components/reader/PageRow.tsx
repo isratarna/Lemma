@@ -4,6 +4,7 @@ import { memo, useId, useRef, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { EffectiveTheme } from "@/lib/theme";
 import { useNearViewport } from "@/lib/hooks";
+import type { PageSlides } from "@/lib/slides";
 import { MarginPad, PAD_HEADER_HEIGHT } from "./MarginPad";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import type { InkSettings } from "./ink";
@@ -31,6 +32,10 @@ interface Props {
   theme: EffectiveTheme;
   readOnly: boolean;
   scrollRoot: RefObject<HTMLElement | null>;
+  /** Slides on this page (from GET /documents/{id}/slides), if known. */
+  slides?: PageSlides;
+  /** Slide number to highlight briefly (a deep link landed here), with a token to replay it. */
+  flash?: { number: number; token: number } | null;
 }
 
 function PageRowImpl(props: Props) {
@@ -42,11 +47,20 @@ function PageRowImpl(props: Props) {
 
   const pageHeight = Math.round((pageWidth * pageSize.height) / pageSize.width);
   const widePadWidth = Math.round(pageWidth * PAD_RATIO);
+  const slides = props.slides;
+  const a11yLabel = slides?.label ? `Page ${pageNumber}, ${slides.label.toLowerCase()}` : `Page ${pageNumber}`;
 
-  const page = near ? (
-    <PdfPageCanvas doc={doc} pageNumber={pageNumber} width={pageWidth} height={pageHeight} />
-  ) : (
-    <div className="rounded-sm bg-white/60 page-shadow" style={{ width: pageWidth, height: pageHeight }} />
+  const page = (
+    <div className="relative" data-page-image style={{ width: pageWidth, height: pageHeight }}>
+      {near ? (
+        <PdfPageCanvas doc={doc} pageNumber={pageNumber} width={pageWidth} height={pageHeight} label={a11yLabel} />
+      ) : (
+        <div className="rounded-sm bg-white/60 page-shadow" style={{ width: pageWidth, height: pageHeight }} />
+      )}
+      {slides && slides.regions.length > 0 && (
+        <SlideOverlay slides={slides} flash={props.flash ?? null} compact={pageWidth < 360} />
+      )}
+    </div>
   );
 
   const pad = (side: (typeof SIDES)[number], width: number, height: number) =>
@@ -69,6 +83,7 @@ function PageRowImpl(props: Props) {
   const pageLabel = (
     <span className="text-xs tabular-nums text-fg-muted">
       Page {pageNumber}
+      {slides?.label && <span> · {slides.label}</span>}
       {hasNotes && <span className="sr-only"> (has notes)</span>}
     </span>
   );
@@ -129,3 +144,59 @@ function PageRowImpl(props: Props) {
 }
 
 export const PageRow = memo(PageRowImpl);
+
+/**
+ * Slide regions drawn over the page: outlines with a number label when a page
+ * holds several slides, and a short highlight on the slide a deep link opened.
+ */
+function SlideOverlay({
+  slides,
+  flash,
+  compact,
+}: {
+  slides: PageSlides;
+  flash: { number: number; token: number } | null;
+  compact: boolean;
+}) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {slides.regions.map((r) => {
+        const [x0, y0, x1, y1] = r.bbox;
+        const flashing = flash?.number === r.number;
+        return (
+          <div
+            key={r.id}
+            data-slide={r.number}
+            data-flash={flashing ? "true" : undefined}
+            className="absolute"
+            style={{
+              left: `${x0 * 100}%`,
+              top: `${y0 * 100}%`,
+              width: `${(x1 - x0) * 100}%`,
+              height: `${(y1 - y0) * 100}%`,
+            }}
+          >
+            {slides.outlined && (
+              <>
+                <div className="absolute inset-0 rounded-[3px] border border-dashed border-accent/45" />
+                <span
+                  className={`absolute top-0 left-0 -translate-y-1/2 rounded bg-accent px-1 font-medium tabular-nums text-accent-fg shadow-sm ${
+                    compact ? "text-[9px] leading-3" : "text-[10px] leading-4"
+                  }`}
+                >
+                  {r.number}
+                </span>
+              </>
+            )}
+            {flashing && (
+              <div
+                key={flash.token}
+                className="slide-flash absolute -inset-1 rounded-md bg-accent/10 ring-4 ring-accent"
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

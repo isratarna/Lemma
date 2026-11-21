@@ -43,3 +43,6 @@ next-env.d.ts
 
 # pdf.js runtime assets, copied from node_modules by scripts/copy-pdfjs-assets.mjs
 /public/pdfjs/
+
+# end-to-end screenshots (e2e/run.mjs)
+/e2e/output/

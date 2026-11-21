@@ -1,8 +1,9 @@
 "use client";
 
 import { useId, useRef, useState, type DragEvent } from "react";
-import { api, isApiError, type Document, type DocumentKind } from "@/lib/api";
+import { api, errorMessage, type Document, type DocumentKind } from "@/lib/api";
 import { Button } from "@/components/ui";
+import { UPLOAD_ACCEPT, uploadRejection } from "@/lib/upload";
 
 export const KIND_LABELS: Record<DocumentKind, string> = {
   slides: "Slides",
@@ -16,21 +17,17 @@ interface UploadItem {
   message?: string;
 }
 
-function looksLikePdf(file: File): boolean {
-  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-}
-
-/** Mirrors the server's upload limit (it answers 413 above this). */
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-
 let nextId = 1;
 
 export function UploadPanel({
   courseId,
   onUploaded,
+  disabled = false,
 }: {
   courseId: string;
   onUploaded: (doc: Document) => void;
+  /** Read-only course (demo): explain instead of offering uploads. */
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const kindName = useId();
@@ -45,18 +42,9 @@ export function UploadPanel({
     // Uploads run one at a time so errors are easy to attribute.
     for (const file of files) {
       const id = nextId++;
-      if (!looksLikePdf(file)) {
-        setItems((l) => [
-          { id, name: file.name, state: "error", message: "Only PDF files can be uploaded for now." },
-          ...l,
-        ]);
-        continue;
-      }
-      if (file.size > MAX_UPLOAD_BYTES) {
-        setItems((l) => [
-          { id, name: file.name, state: "error", message: "That file is larger than 50 MB." },
-          ...l,
-        ]);
+      const rejection = uploadRejection(file);
+      if (rejection) {
+        setItems((l) => [{ id, name: file.name, state: "error", message: rejection }, ...l]);
         continue;
       }
       setItems((l) => [{ id, name: file.name, state: "uploading" }, ...l]);
@@ -65,10 +53,7 @@ export function UploadPanel({
         update(id, { state: "done" });
         onUploaded(doc);
       } catch (err) {
-        update(id, {
-          state: "error",
-          message: isApiError(err) ? err.message : "Upload failed.",
-        });
+        update(id, { state: "error", message: errorMessage(err, "Upload failed.") });
       }
     }
   }
@@ -78,6 +63,19 @@ export function UploadPanel({
     setDragging(false);
     const files = Array.from(e.dataTransfer.files);
     if (files.length) void uploadFiles(files);
+  }
+
+  if (disabled) {
+    return (
+      <section aria-labelledby="upload-heading" className="rounded-lg border border-line bg-surface p-4">
+        <h2 id="upload-heading" className="font-medium">
+          Uploads are off
+        </h2>
+        <p className="mt-1 text-sm text-fg-muted">
+          This course is read-only. Create your own course to upload slides and past papers.
+        </p>
+      </section>
+    );
   }
 
   return (
@@ -123,19 +121,19 @@ export function UploadPanel({
         }`}
       >
         <p className="text-sm">
-          Drop PDF files here, or{" "}
+          Drop PDF or PowerPoint files here, or{" "}
           <Button variant="ghost" className="px-1 py-0 text-accent underline underline-offset-2" onClick={() => inputRef.current?.click()}>
             choose files
           </Button>
         </p>
-        <p className="text-xs text-fg-muted">PDF only for now, up to 50 MB · uploaded as {KIND_LABELS[kind].toLowerCase()}</p>
+        <p className="text-xs text-fg-muted">PDF or .pptx, up to 50 MB · uploaded as {KIND_LABELS[kind].toLowerCase()}</p>
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf,.pdf"
+          accept={UPLOAD_ACCEPT}
           multiple
           className="sr-only"
-          aria-label={`Choose PDF files to upload as ${KIND_LABELS[kind].toLowerCase()}`}
+          aria-label={`Choose PDF or PowerPoint files to upload as ${KIND_LABELS[kind].toLowerCase()}`}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
             e.target.value = "";

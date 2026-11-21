@@ -5,7 +5,7 @@ Pure functions: gold labels and predictions in, metrics out. Multi-label, so sev
 - ``exact_match``: predicted topic set == gold set (subset accuracy).
 - ``top1_accuracy``: the most confident prediction is one of the gold topics. For
   single-topic questions this is plain accuracy, the headline number.
-- ``jaccard``: mean |pred ∩ gold| / |pred ∪ gold| per question.
+- ``jaccard``: mean size of (pred and gold) / size of (pred or gold) per question.
 - micro precision / recall / F1: pooled over every (question, topic) decision.
 - macro precision / recall / F1: per topic, then averaged over every topic that appears in
   the gold labels or the predictions (a topic with no predictions scores 0 precision, like

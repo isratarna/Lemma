@@ -8,6 +8,7 @@ from pypdf import PdfWriter
 
 from app.config import Settings
 
+from . import pptxgen
 from .conftest import make_pdf
 
 
@@ -101,32 +102,40 @@ def test_file_supports_range_requests(client: TestClient, document: dict) -> Non
 
 
 def test_upload_rejects_non_pdf_types(client: TestClient, course: dict) -> None:
+    """PDF and PPTX are accepted (see test_pptx.py); everything else is 415, and nothing
+    is stored."""
     pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-    res = client.post(
-        f"/courses/{course['id']}/documents",
-        files={"file": ("lecture.pptx", b"PK\x03\x04fake", pptx)},
-        data={"kind": "slides"},
-    )
-    assert res.status_code == 415
-    detail = res.json()["detail"]
-    assert "only PDF" in detail
-    assert "PPTX" in detail
-
-    res = client.post(
-        f"/courses/{course['id']}/documents",
-        files={"file": ("notes.txt", b"hello", "text/plain")},
-        data={"kind": "slides"},
-    )
-    assert res.status_code == 415
-
-    # Claims to be a PDF but isn't.
-    res = client.post(
-        f"/courses/{course['id']}/documents",
-        files={"file": ("fake.pdf", b"definitely not a pdf", "application/pdf")},
-        data={"kind": "slides"},
-    )
-    assert res.status_code == 415
+    cases = [
+        # (filename, bytes, content type, words expected in the detail)
+        ("notes.txt", b"hello", "text/plain", "upload a PDF or a PowerPoint .pptx"),
+        ("notes.txt", b"hello", "application/octet-stream", "upload a PDF or a PowerPoint"),
+        ("image.png", b"\x89PNG\r\n", "image/png", "Unsupported file type"),
+        # A zip pretending to be a deck: magic bytes but no archive behind them...
+        ("lecture.pptx", b"PK\x03\x04fake", pptx, "not a valid PPTX"),
+        # ...a real zip that isn't a presentation...
+        ("lecture.pptx", pptxgen.zip_without_presentation(), pptx, "no ppt/presentation.xml"),
+        ("lecture.pptx", pptxgen.zip_without_presentation(), "application/zip", "presentation"),
+        # ...and not a zip at all.
+        ("lecture.pptx", b"definitely not a zip", pptx, "not a zip archive"),
+        # Old and macro-enabled PowerPoint formats.
+        ("old.ppt", b"\xd0\xcf\x11\xe0", "application/vnd.ms-powerpoint", ".ppt"),
+        ("macro.pptm", b"PK\x03\x04", "application/octet-stream", ".pptm"),
+        # A .pptx name doesn't make a text file a deck.
+        ("notes.pptx", b"hello", "text/plain", "Unsupported file type"),
+        # Claims to be a PDF but isn't.
+        ("fake.pdf", b"definitely not a pdf", "application/pdf", "not a valid PDF"),
+    ]
+    for name, data, ctype, words in cases:
+        res = client.post(
+            f"/courses/{course['id']}/documents",
+            files={"file": (name, data, ctype)},
+            data={"kind": "slides"},
+        )
+        assert res.status_code == 415, (name, ctype, res.text)
+        assert words in res.json()["detail"], (name, ctype, res.json()["detail"])
     assert client.get(f"/courses/{course['id']}/documents").json() == []
+    stored = client.app.state.settings.storage_dir / "documents"
+    assert not stored.exists() or not any(stored.iterdir())
 
 
 def test_upload_accepts_octet_stream_with_pdf_extension(

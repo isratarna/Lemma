@@ -1,6 +1,7 @@
 import logging
 import uuid
 import zipfile
+from collections.abc import Iterator
 from pathlib import PurePath
 from typing import Annotated, BinaryIO, Literal
 
@@ -147,6 +148,19 @@ def _read_page_count(fh: BinaryIO) -> int:
     return count
 
 
+def _iter_blob(fh: BinaryIO, chunk: int = 1024 * 1024) -> Iterator[bytes]:
+    """Stream a blob in fixed-size chunks and always close it."""
+    try:
+        while data := fh.read(chunk):
+            yield data
+    finally:
+        fh.close()
+
+
+def _ascii_filename(name: str) -> str:
+    return "".join(ch if ch.isascii() and ch not in '"\\' else "_" for ch in name)
+
+
 def make_router(settings: Settings) -> APIRouter:
     router = APIRouter(tags=["documents"])
 
@@ -267,8 +281,12 @@ def make_router(settings: Settings) -> APIRouter:
                 content_disposition_type="inline",
                 headers=headers,
             )
+        # Remote storage (Supabase): no local file, so no Range support; stream it.
         return StreamingResponse(
-            storage.open(document.storage_key), media_type="application/pdf", headers=headers
+            _iter_blob(storage.open(document.storage_key)),
+            media_type="application/pdf",
+            headers=headers
+            | {"Content-Disposition": f'inline; filename="{_ascii_filename(filename)}"'},
         )
 
     return router

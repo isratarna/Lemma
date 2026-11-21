@@ -7,8 +7,12 @@ private and the browser never gets a storage URL). ``local_path`` is ``None``, s
 ``GET /documents/{id}/file`` streams the PDF (no HTTP Range support; pdf.js then loads the
 whole file, which is fine at the 50 MB upload cap).
 
-Wiring: ``app.main`` and ``app.services.build_services`` should call
-``make_storage(settings)`` instead of constructing ``LocalStorage`` directly.
+Wiring: ``app.services.build_services`` (the worker) calls ``make_storage(settings)``.
+``app.main`` must do the same for ``app.state.storage`` (it still builds ``LocalStorage``
+directly); until it does, STORAGE_BACKEND=supabase only affects the worker.
+
+Missing objects: storage-api answers 400 (with ``statusCode: "404"``) or 404; both mean
+"not found" here. Any other error status raises ``httpx.HTTPStatusError``.
 """
 
 import tempfile

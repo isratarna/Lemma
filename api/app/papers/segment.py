@@ -14,6 +14,7 @@ paper's year / term / exam type. Then, in code:
    labels, answers and quiz attempts point at.
 """
 
+import itertools
 import logging
 import re
 import uuid
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.ai.text import tokenize
 from app.ai.tracking import TrackedLLM
@@ -101,7 +103,8 @@ class SegmentResult:
 _ROMANS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii")
 _LABEL_OK = re.compile(r"^\d{1,3}(\([a-z0-9]{1,6}\))*$")
 _LABEL_PARTS = re.compile(
-    r"^(\d{1,3})[\s.)-]*\(?([a-z])?\)?[\s.)-]*\(?(" + "|".join(sorted(_ROMANS, key=len)[::-1])
+    r"^(\d{1,3})[\s.)-]*\(?([a-z])?\)?[\s.)-]*\(?("
+    + "|".join(sorted(_ROMANS, key=len)[::-1])
     + r")?\)?$"
 )
 _PREFIX = re.compile(r"^\s*(?:question|problem|q)\s*\.?\s*", re.I)
@@ -189,7 +192,7 @@ def _marks_in(text: str) -> list[tuple[float, bool]]:
     return out
 
 
-def heuristic_segment(pages: Sequence[tuple[int, str, int]]) -> list[QuestionSpec]:  # noqa: PLR0912
+def heuristic_segment(pages: Sequence[tuple[int, str, int]]) -> list[QuestionSpec]:
     """Regex segmenter over ``(page, text, image_count)``: ``1.`` / ``Question 1`` /
     ``(a)`` / ``(ii)`` numbering, ``[5 marks]`` marks and figure words. The offline
     fallback, and a baseline for the segmentation eval."""
@@ -221,7 +224,9 @@ def heuristic_segment(pages: Sequence[tuple[int, str, int]]) -> list[QuestionSpe
             if top is not None:
                 m = _PART.match(rest)
                 letter = (m.group(1) or m.group(2)) if m else None
-                roman_next = _ROMANS[part.children] if part and part.children < len(_ROMANS) else None
+                roman_next = (
+                    _ROMANS[part.children] if part and part.children < len(_ROMANS) else None
+                )
                 is_roman = letter is not None and part is not None and letter == roman_next
                 if letter and not is_roman and letter == _next_letter(top.children):
                     top.children += 1
@@ -264,7 +269,7 @@ def heuristic_segment(pages: Sequence[tuple[int, str, int]]) -> list[QuestionSpe
 
 def _bigrams(text: str) -> set[tuple[str, str]]:
     toks = tokenize(text)
-    return set(zip(toks, toks[1:], strict=False))
+    return set(itertools.pairwise(toks))
 
 
 def grounding_score(specs: Sequence[QuestionSpec], paper_text: str) -> float:
@@ -392,7 +397,7 @@ def segment_paper(
     )
 
 
-def ensure_paper(session, document: Document) -> Paper:  # noqa: ANN001 - Session
+def ensure_paper(session: Session, document: Document) -> Paper:
     paper = session.scalar(select(Paper).where(Paper.document_id == document.id))
     if paper is None:
         guessed = meta.from_filename(document.filename)

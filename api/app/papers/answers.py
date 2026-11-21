@@ -132,9 +132,7 @@ def draft_answer(
         system=system, prompt=prompt, schema=AnswerDraft, tier="smart", max_tokens=4000
     )
     assert isinstance(draft, AnswerDraft)  # noqa: S101 - narrowing for the type checker
-    ids = [
-        str(slides[r - 1].id) for r in dict.fromkeys(draft.slide_refs) if 1 <= r <= len(slides)
-    ]
+    ids = [str(slides[r - 1].id) for r in dict.fromkeys(draft.slide_refs) if 1 <= r <= len(slides)]
     final = (draft.final_answer or "").strip() or None
     return DraftedAnswer(
         answer=draft.answer.strip(),

@@ -1,0 +1,99 @@
+# Full local stack: Postgres + pgvector, migrations, API, worker and web.
+#
+#   docker compose up --build        then open http://localhost:3000 (API on :8000)
+#   docker compose down -v           stop and delete the database and uploaded files
+#
+# AI keys: put ANTHROPIC_API_KEY (and optionally VOYAGE_API_KEY, AI_BACKENDS, ...) in
+# api/.env; without them the stack runs on the offline fake model. Login stays in dev mode
+# (AUTH_MODE=dev, one shared user) unless you set the Supabase variables in api/.env and
+# the NEXT_PUBLIC_SUPABASE_* ones below.
+#
+# The verifier sandbox stays "local" here. Do not mount /var/run/docker.sock into any of
+# these containers: that is root on the host (see docs/DEPLOY.md, "Verifier sandbox").
+
+x-api: &api
+  build: ./api
+  image: lemma-api:local
+  env_file:
+    - path: ./api/.env
+      required: false
+  # These win over the same names in api/.env.
+  environment:
+    DATABASE_URL: postgresql+psycopg://lemma:lemma@db:5432/lemma
+    STORAGE_DIR: /data/storage
+    INLINE_JOBS: "false"
+    CORS_ORIGINS: '["http://localhost:3000"]'
+  volumes:
+    - storage:/data/storage
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: lemma
+      POSTGRES_PASSWORD: lemma
+      POSTGRES_DB: lemma
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lemma -d lemma"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+    stop_grace_period: 2m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: node:24-slim
+    working_dir: /web
+    # Builds and serves the production bundle. NEXT_PUBLIC_* are inlined at build time
+    # and used by the browser, so the API URL is the one your browser can reach.
+    command: ["sh", "-c", "npm ci && npm run build && exec npm start -- -H 0.0.0.0 -p 3000"]
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      # NEXT_PUBLIC_SUPABASE_URL: https://<ref>.supabase.co
+      # NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_...
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - ./web:/web
+      # Keep the container's Linux node_modules and build out of the host checkout.
+      - web_node_modules:/web/node_modules
+      - web_next:/web/.next
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  storage:
+  web_node_modules:
+  web_next:

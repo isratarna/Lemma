@@ -1,6 +1,6 @@
 "use client";
 
-import { isApiError } from "@/lib/api";
+import { errorMessage, isApiError } from "@/lib/api";
 import type { SaveStatus } from "@/lib/autosave";
 import { INK_COLORS, INK_SIZES, type InkSettings } from "./ink";
 
@@ -151,7 +151,7 @@ export function SaveIndicator({
       break;
     }
     case "failed":
-      text = `Not saved: ${isApiError(error) ? error.message : "unknown error"}`;
+      text = `Not saved: ${errorMessage(error, "unknown error")}`;
       tone = "text-danger";
       dot = "bg-danger";
       break;

@@ -27,9 +27,7 @@ def questions_of(
         query = query.where(Question.course_id == course_id)
     if document_id is not None:
         query = query.where(Question.document_id == document_id)
-    return list(
-        session.scalars(query.order_by(Document.created_at, Document.id, Question.order))
-    )
+    return list(session.scalars(query.order_by(Document.created_at, Document.id, Question.order)))
 
 
 def leaves(questions: Iterable[Question]) -> list[Question]:

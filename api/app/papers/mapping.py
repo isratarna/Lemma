@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from app.ai.search import search_course
 from app.ai.tracking import TrackedLLM, record_usage
@@ -148,9 +149,7 @@ def build_prompt(question_text: str, marks: float | None, cands: _Candidates) ->
     return "\n".join(lines)
 
 
-def resolve(
-    mapping: TopicMapping, cands: _Candidates
-) -> list[tuple[uuid.UUID, float, list[str]]]:
+def resolve(mapping: TopicMapping, cands: _Candidates) -> list[tuple[uuid.UUID, float, list[str]]]:
     """Valid, deduplicated (topic id, confidence, supporting slide ids), best first."""
     out: list[tuple[uuid.UUID, float, list[str]]] = []
     seen: set[uuid.UUID] = set()
@@ -212,7 +211,10 @@ def map_questions(
             qid
             for (qid,) in session.execute(
                 select(QuestionTopic.question_id)
-                .where(QuestionTopic.source == "manual")
+                .where(
+                    QuestionTopic.source == "manual",
+                    QuestionTopic.question_id.in_([q.id for q in targets]),
+                )
                 .distinct()
             )
         }
@@ -280,7 +282,7 @@ def _store_auto(
         session.commit()
 
 
-def set_manual(session, question: Question, topic_ids: list[uuid.UUID]) -> None:  # noqa: ANN001
+def set_manual(session: Session, question: Question, topic_ids: list[uuid.UUID]) -> None:
     """Replace the question's manual topics (``[]`` clears them, so the auto ones apply)."""
     session.execute(
         delete(QuestionTopic).where(

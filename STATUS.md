@@ -1,22 +1,47 @@
 # Build status
 
-Last updated: 20 November 2026. Branch: `core-app-slice`.
+Last updated: 21 November 2026. Branch: `core-app-slice`.
 
-This file tracks what has been built against [PLAN.md](PLAN.md) and what is left. Everything runs locally and offline. With no API key, a built-in fake AI model stands in, so AI output (notes, topics, OCR) is placeholder text until a real key is added.
+This file tracks what has been built against [PLAN.md](PLAN.md) and what is left. Everything runs locally and offline. With no API key, a built-in fake AI model stands in, so AI output (notes, topics, OCR, grading) is placeholder text until a real key is added.
 
 ## Summary
 
 | Area | State |
 |---|---|
 | Week 0: research and spec | Done |
-| Weeks 1–3: core app (upload, reader, margin pads, autosave) | Done. Real login is written but not switched on |
-| Weeks 3–5: ingestion, notes with citations, coverage checker | Done (backend). Frontend partly done |
-| Weeks 5–7: past-paper intelligence and verifier | Verifier done. Past-paper pipeline half built, no API yet |
-| Weeks 7–9: learner model and study plan | Algorithms done. Not connected to the database, API or UI |
+| Weeks 1–3: core app (upload, reader, margin pads, autosave) | Done. Supabase login built, needs an end-to-end check with a real project |
+| Weeks 3–5: ingestion, notes with citations, coverage checker | Done, backend and frontend |
+| Weeks 5–7: past-paper intelligence and verifier | Done in the backend. No frontend yet |
+| Weeks 7–9: learner model, quizzes and study plan | Done in the backend. No frontend yet |
 | Weeks 9–10: AI note checker | Not started |
 | Weeks 10–12: evaluation, polish, write-up | Not started |
 | Stretch: MCP server | Not started |
-| Deployment and CI | Not started |
+| Deployment and CI | Files written. Not run or reviewed |
+
+## Where we stopped (21 November)
+
+Round 2 was stopped by request just before its agents finished. **Their work is on disk but not committed yet**: about 40 modified and 50 new files in `api/`, `web/`, `.github/`, `docs/DEPLOY.md` and `docker-compose.yml`. The agents never wrote their final reports, so this work has not been reviewed.
+
+Measured at the stopping point:
+
+| Check | Result |
+|---|---|
+| Backend tests | **503 passed, 8 skipped, 0 failed** (the skips need Docker, Linux, LibreOffice or Postgres) |
+| Database migrations | One head (`0004`) |
+| Backend lint | 62 errors, all in new test files (`tests/test_papers.py`, `test_study.py`, `test_quiz.py`, `papers_helpers.py`). App code is clean |
+| Frontend unit tests | 126 passed |
+| Frontend type check and lint | Clean |
+| Frontend production build | Not run yet |
+| Frontend end-to-end test (`web/e2e/`) | The agent was still fixing it when stopped |
+| CI workflow (`.github/workflows/ci.yml`) | Written, never run on GitHub |
+
+### How to resume
+1. **Review the uncommitted round 2 work:**
+   - read the new routers (`api/app/routers/papers.py`, `quiz.py`, `study.py`), `api/app/auth/`, `api/Dockerfile`, `api/fly.toml`, `docker-compose.yml`, `.github/workflows/ci.yml` and `docs/DEPLOY.md`;
+   - fix the 62 lint errors in the new test files;
+   - run the frontend build and the end-to-end test against the real backend.
+2. **Commit round 2** by staging explicit paths only (never `git add .`), with no Claude attribution line in the commit message.
+3. **Start round 3** (see below).
 
 ## Done
 
@@ -57,60 +82,44 @@ This file tracks what has been built against [PLAN.md](PLAN.md) and what is left
 - **Study plan:** a day-by-day plan to the exam date, high-mark weak topics first, with a reason on every block.
 - **Triage mode:** "exam in 3 days, 10 hours", ranked by marks per hour.
 
-### Tests
-- **Backend:** 408 tests pass on the last complete commit. The half-built round 2 work adds code, and 1 test now fails; see below.
-- **Frontend:** 101 unit tests pass.
-
-## In progress (half built, committed as work in progress)
-
-The work below was stopped partway on 20 November. It is committed so nothing is lost, but it is not finished or wired in.
-
-| Part | What exists | What's missing |
-|---|---|---|
-| **Past papers** (`api/app/papers`, migration 0004) | Splitting papers into questions, mapping questions to topics, reference answers checked by the answer checker, slide errata, trends, and the evaluation for topic mapping | API routes, wiring into `main.py`, tests |
-| **Quizzes and study plan API** | Nothing yet (`app/quiz`, `app/study` don't exist) | Quizzes, grading, review cards, exam settings, plan and triage endpoints |
-| **Login** (`api/app/auth`) | Supabase token checking, creating the user on first login, read-only demo courses | Router not added to `main.py`, tests, end-to-end check |
-| **PowerPoint uploads** (`api/app/convert`, `ingest/pptx.py`) | Conversion with LibreOffice in the background job | One old test still expects PPTX to be rejected and needs updating. LibreOffice isn't installed locally |
-| **Supabase file storage** (`api/app/storage_supabase.py`) | Written | Untested |
-| **Frontend workspace** (`web/components/course`) | Course workspace, documents with processing status, job progress, slide chips, AI usage panel, demo banner, login helpers | Topics, study notes, coverage and search screens; login page; 1 type error in `lib/auth.test.ts`; end-to-end test |
-
-Known breakages in this work-in-progress state:
-- **Backend:** `tests/test_courses_documents.py::test_upload_rejects_non_pdf_types` fails because PPTX is now accepted. There are 9 lint errors in the new files.
-- **Frontend:** `npx tsc --noEmit` reports one error in `web/lib/auth.test.ts`. Lint and unit tests pass.
+### Round 2 (built, uncommitted, unreviewed; see "Where we stopped")
+- **Past papers API** (`api/app/papers`, `routers/papers.py`, migration 0004):
+  - splitting papers into questions, mapping questions to topics, and manual corrections;
+  - label import/export and an accuracy/F1 evaluation;
+  - reference answers checked by the answer checker, which can be switched on and off for the comparison;
+  - trends and the backtest, and the slide errata list (also as Markdown).
+- **Quizzes** (`api/app/quiz`, `routers/quiz.py`): built from real and generated questions. Numbers are graded by the answer checker and free text by the AI with partial credit. Grading updates topic knowledge and creates mistake cards.
+- **Study** (`api/app/study`, `routers/study.py`): review cards with FSRS, exam settings, the study plan, triage, and a mastery overview.
+- **Login** (`api/app/auth`): Supabase tokens, the user created on first login, and demo courses that anyone can read but nobody can edit. Tested with generated keys.
+- **PowerPoint uploads and Supabase file storage:** with tests; real conversion needs LibreOffice.
+- **Deployment:** `api/Dockerfile`, `api/fly.toml` (Fly.io, web and worker processes), `docker-compose.yml` (full local stack with Postgres and pgvector), `api/.env.production.example`, and `docs/DEPLOY.md`.
+- **CI** (`.github/workflows/ci.yml`): backend on SQLite, backend on Postgres, and the frontend.
+- **Frontend:**
+  - the course workspace with Documents, Topics, Study notes, Coverage and Search pages, plus an AI usage panel;
+  - citation chips that jump to the slide, and slide outlines and `?slide=N` links in the reader;
+  - a login page, account menu and demo-course banner;
+  - an end-to-end test in `web/e2e/`.
 
 ## Left to do
 
 ### Finish round 2
-1. **Past papers:** API routes, tests, and adding them to `main.py`.
-2. **Quizzes:** build quizzes from real and generated questions, grade answers (numbers through the answer checker, free text through the AI with partial credit), and update topic knowledge and mistake cards.
-3. **Spaced repetition API:** due cards and review grading.
-4. **Exam settings and study plan API:** plan, triage, and a mastery overview.
-5. **Login:** add the auth router, test it, and check that demo courses can be read but not edited.
-6. **Repairs:** fix the failing PPTX test, the lint errors and the frontend type error.
-7. **Frontend:** topics, study notes with clickable citations, the coverage report, search, the login page, and the end-to-end test against the real backend.
+1. Review the uncommitted work, fix the 62 lint errors in the new backend tests, and get the frontend build and end-to-end test passing.
+2. Commit.
 
 ### Round 3
 1. **AI note checker:** reads margin notes (typed, and ink through handwriting OCR), checks them against the cited slides, flags mistakes, and never edits the notes. Needs migration 0005.
-2. **Frontend for past papers, quizzes, review cards, the study plan and triage.**
+2. **Frontend for past papers** (questions, topic mapping, trend charts, errata), **quizzes, review cards, the study plan and triage.**
 3. **MCP server:** tools such as `upload_course`, `get_slide`, `check_coverage`, `verify_answer`, `past_paper_trends`, `map_question_to_topics` and `check_my_notes`.
 4. **Evaluation harness (PLAN.md section 5):**
    - Coverage, topic-mapping F1, answer correctness with the answer checker on and off, citation precision, OCR error rate, and cost and latency.
    - The plain ChatGPT/Claude baseline.
 5. **Demo seed:** load the public MIT course for the live demo.
-
-### Deployment and CI (not started)
-- **Container and hosting config:**
-  - `api/Dockerfile` with LibreOffice;
-  - `docker-compose.yml` with Postgres and pgvector;
-  - Fly.io or Render config with web and worker processes;
-  - Vercel setup for `web/`.
-- **GitHub Actions:** backend tests on SQLite and on Postgres (the only place the Postgres-specific code gets tested), plus frontend lint, typecheck, test and build.
-- **`docs/DEPLOY.md`:** every setting, the accounts needed, cost, and a launch checklist.
+6. **Final end-to-end check** of the whole app, then update this file.
 
 ### Needs you (can't be done in code)
 - **An Anthropic API key** (`ANTHROPIC_API_KEY`). Without it, all AI output is placeholder text. A Voyage key would improve search.
 - **A Supabase project** for login, the Postgres database and file storage.
-- **Hosting accounts:** Vercel, plus Fly.io or Render. The answer checker's sandbox needs Docker in production.
+- **Hosting accounts:** Vercel, plus Fly.io (the deployment config targets Fly). The answer checker's sandbox needs Docker in production.
 - **About 150 hand-labelled past-paper questions** (which topic each belongs to) for the topic-mapping accuracy numbers.
 - **A name check:** verify domain, app-store and MCP directory availability before public launch.
 - **Real-material checks:** slide splitting on the actual MIT 6.041 decks, and OCR on real scanned papers, once there's an API key.
@@ -131,4 +140,4 @@ npm install
 npm run dev                            # http://localhost:3000
 ```
 
-See [api/README.md](api/README.md) and [web/README.md](web/README.md) for settings and details.
+See [api/README.md](api/README.md) and [web/README.md](web/README.md) for settings, and [docs/DEPLOY.md](docs/DEPLOY.md) for deployment.

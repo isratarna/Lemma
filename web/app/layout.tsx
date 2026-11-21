@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
+import { AccountMenu } from "@/components/AccountMenu";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
@@ -49,9 +51,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="font-semibold tracking-tight">
               Lemma
             </Link>
-            <div className="flex items-center gap-3">
-              {/* Auth: a sign-in / account menu goes here once Supabase Auth lands (see lib/auth.ts). */}
+            <div className="flex items-center gap-2 sm:gap-3">
               <ThemeToggle />
+              <Suspense fallback={null}>
+                <AccountMenu />
+              </Suspense>
             </div>
           </div>
         </header>

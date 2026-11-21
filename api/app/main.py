@@ -9,11 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError
 
 from app import schemas
+from app.auth import router as auth
 from app.config import Settings, get_settings
 from app.db import make_engine, make_sessionmaker
 from app.deps import ensure_dev_user
 from app.jobs import handlers as _job_handlers  # noqa: F401 - registers job handlers
-from app.routers import courses, documents, ingest, notes, study_notes
+from app.routers import courses, documents, ingest, notes, papers, quiz, study, study_notes
 from app.services import build_services
 from app.storage import LocalStorage
 
@@ -71,6 +72,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes.router, max_body_size=body_cap)
     app.include_router(ingest.router, max_body_size=body_cap)
     app.include_router(study_notes.router, max_body_size=body_cap)
+    app.include_router(auth.router, max_body_size=body_cap)
+    app.include_router(papers.router, max_body_size=body_cap)
+    app.include_router(quiz.router, max_body_size=body_cap)
+    app.include_router(study.router, max_body_size=body_cap)
     return app
 
 

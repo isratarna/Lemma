@@ -3,15 +3,23 @@
 Chain: ``ingest_document`` (past paper) -> ``segment_paper`` -> ``map_questions``.
 Reference answers (``generate_answers``) and slide checks (``check_slides``) are started
 explicitly, since they cost smart-tier calls and sandbox runs.
+
+The first link is added here, not in ``app.ingest.jobs``: the ``ingest_document`` handler is
+wrapped so that, once a past paper is ingested, its segmentation is queued. Likewise
+``rebuild_topics`` is wrapped to re-map the course's questions once the topics change (manual
+labels are never touched). Import this module after ``app.ingest.jobs``
+(``app.jobs.handlers`` does).
 """
 
 import uuid
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.jobs.queue import JobContext, dispatch, enqueue, job_handler
-from app.models import Job
+from app.ingest.jobs import INGEST_DOCUMENT, REBUILD_TOPICS
+from app.jobs.queue import HANDLERS, JobContext, dispatch, enqueue, job_handler
+from app.models import Document, Job, Question
 from app.papers.answers import generate_answers
 from app.papers.errata import check_document
 from app.papers.mapping import map_questions
@@ -26,6 +34,40 @@ CHECK_SLIDES = "check_slides"
 
 def _uuids(values: Any) -> list[uuid.UUID] | None:
     return None if values is None else [uuid.UUID(v) for v in values]
+
+
+_ingest_handler = HANDLERS[INGEST_DOCUMENT]
+
+
+@job_handler(INGEST_DOCUMENT)
+def _ingest_then_segment(ctx: JobContext) -> None:
+    """``ingest_document``, then queue ``segment_paper`` when the document is a past paper."""
+    _ingest_handler(ctx)
+    document_id = uuid.UUID(ctx.payload["document_id"])
+    with ctx.session() as session:
+        document = session.get(Document, document_id)
+        if document is None or document.kind != "past_paper":
+            return
+        job = enqueue_segment(
+            session, ctx.services, document.course_id, document.id, user_id=ctx.user_id
+        )
+    dispatch(ctx.services, job.id)
+
+
+_topics_handler = HANDLERS[REBUILD_TOPICS]
+
+
+@job_handler(REBUILD_TOPICS)
+def _topics_then_remap(ctx: JobContext) -> None:
+    """``rebuild_topics``, then re-map the course's past-paper questions to the new topics."""
+    _topics_handler(ctx)
+    course_id = uuid.UUID(ctx.payload["course_id"])
+    with ctx.session() as session:
+        if session.scalar(select(Question.id).where(Question.course_id == course_id).limit(1)):
+            job = enqueue_mapping(session, ctx.services, course_id, None, user_id=ctx.user_id)
+        else:
+            return
+    dispatch(ctx.services, job.id)
 
 
 @job_handler(SEGMENT_PAPER)

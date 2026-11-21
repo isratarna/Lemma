@@ -154,6 +154,21 @@ class Settings(BaseSettings):
     # the verifier cost; the slide checker always does).
     verifier_independent_check: bool = False
 
+    # --- Deployment (docs/DEPLOY.md) ---
+    # "production" refuses settings that are only safe on a laptop: AUTH_MODE=dev (every
+    # visitor would be the same user) and a SQLite database.
+    environment: Literal["development", "production"] = "development"
+
+    @model_validator(mode="after")
+    def _check_production(self) -> "Settings":
+        if self.environment != "production":
+            return self
+        if self.auth_mode != "supabase":
+            raise ValueError("ENVIRONMENT=production needs AUTH_MODE=supabase")
+        if self.database_url.startswith("sqlite"):
+            raise ValueError("ENVIRONMENT=production needs a Postgres DATABASE_URL")
+        return self
+
 
 @lru_cache
 def get_settings() -> Settings:

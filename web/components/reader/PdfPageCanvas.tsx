@@ -11,6 +11,8 @@ interface Props {
   pageNumber: number;
   width: number;
   height: number;
+  /** Accessible name, e.g. "Page 3, slides 5–8". */
+  label?: string;
 }
 
 /**
@@ -18,7 +20,7 @@ interface Props {
  * zooming never flashes blank: the previous bitmap stays (stretched) until the
  * sharper one is ready.
  */
-export function PdfPageCanvas({ doc, pageNumber, width, height }: Props) {
+export function PdfPageCanvas({ doc, pageNumber, width, height, label }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,7 +73,7 @@ export function PdfPageCanvas({ doc, pageNumber, width, height }: Props) {
       className="relative overflow-hidden rounded-sm bg-white page-shadow"
       style={{ width, height }}
       role="img"
-      aria-label={`Page ${pageNumber}`}
+      aria-label={label ?? `Page ${pageNumber}`}
     >
       <div ref={hostRef} className="absolute inset-0" />
       {error && (

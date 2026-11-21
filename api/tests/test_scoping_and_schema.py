@@ -63,4 +63,17 @@ def test_migrations_match_models(settings: Settings) -> None:
         ctx = MigrationContext.configure(conn, opts={"compare_type": True})
         diff = compare_metadata(ctx, Base.metadata)
     engine.dispose()
+    # On Postgres + pgvector, migration 0002 adds chunks.embedding_vec on purpose outside
+    # the ORM (see app/ai/vectors.py); everything else must match.
+    diff = [d for d in diff if not _is_pgvector_column(d)]
     assert diff == []
+
+
+def _is_pgvector_column(entry: object) -> bool:
+    return (
+        isinstance(entry, tuple)
+        and len(entry) == 4
+        and entry[0] == "remove_column"
+        and entry[2] == "chunks"
+        and getattr(entry[3], "name", None) == "embedding_vec"
+    )

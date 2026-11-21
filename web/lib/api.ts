@@ -191,6 +191,16 @@ export interface MarginNote {
   updated_at: string;
 }
 
+/** GET /me: who the API thinks is asking, and which courses are public demos. */
+export interface Me {
+  /** null for an anonymous demo visitor. */
+  id: string | null;
+  email: string | null;
+  anonymous: boolean;
+  auth_mode: "dev" | "supabase";
+  demo_course_ids: string[];
+}
+
 export interface MarginNoteInput {
   text: string;
   strokes: Stroke[];
@@ -265,16 +275,13 @@ export const FORBIDDEN_MESSAGE =
   "You can't change this course. Demo courses are read-only: sign in and create your own course to upload and edit.";
 
 /**
- * A user-facing message for any error. A 403 always explains read-only access
- * (with the server's reason, if it gave one), since it's the case people hit
- * when they try to edit a demo course.
+ * A user-facing message for any error. A 403 is the case people hit when they
+ * try to edit a demo course: the server's reason is shown as it is (the API
+ * explains demo courses itself), or a read-only explanation if it gave none.
  */
 export function errorMessage(e: unknown, fallback: string): string {
   if (!isApiError(e)) return fallback;
-  if (e.status === 403) {
-    const detail = messageFromBody(e.body, "");
-    return detail && detail !== FORBIDDEN_MESSAGE ? `${FORBIDDEN_MESSAGE} (${detail})` : FORBIDDEN_MESSAGE;
-  }
+  if (e.status === 403) return messageFromBody(e.body, "") || FORBIDDEN_MESSAGE;
   return e.message || fallback;
 }
 
@@ -425,6 +432,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
     baseUrl,
 
     health: (o?: RequestOptions) => json<{ status: string }>("GET", "/health", o),
+
+    /** Current user and demo course ids. Never redirects to /login (anonymous visitors call it too). */
+    getMe: (o?: RequestOptions) => json<Me>("GET", "/me", { noLoginRedirect: true, ...o }),
 
     listCourses: (o?: RequestOptions) => json<Course[]>("GET", "/courses", o),
     getCourse: (id: string, o?: RequestOptions) =>

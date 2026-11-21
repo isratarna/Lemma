@@ -13,7 +13,8 @@ from app.ai.base import LLM, Embedder
 from app.ai.factory import make_embedder, make_llm
 from app.ai.vectors import VectorIndex, make_vector_index
 from app.config import Settings
-from app.storage import LocalStorage, Storage
+from app.storage import Storage
+from app.storage_supabase import make_storage
 
 
 @dataclass
@@ -37,7 +38,8 @@ def build_services(
         settings=settings,
         engine=engine,
         sessionmaker=factory,
-        storage=storage or LocalStorage(settings.storage_dir),
+        # The worker passes none: STORAGE_BACKEND picks local disk or Supabase Storage.
+        storage=storage or make_storage(settings),
         llm=make_llm(settings),
         embedder=make_embedder(settings),
         vectors=make_vector_index(engine),

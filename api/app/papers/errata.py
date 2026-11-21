@@ -52,20 +52,13 @@ def check_document(
                 select(Slide).where(Slide.document_id == document_id).order_by(Slide.number)
             )
         )
-        previous = {
-            c.slide_id: c.content_hash
-            for c in session.scalars(select(SlideCheck).where(SlideCheck.document_id == document_id))
-        }
+        checks = select(SlideCheck).where(SlideCheck.document_id == document_id)
+        previous = {c.slide_id: c.content_hash for c in session.scalars(checks)}
         session.expunge_all()
 
-    todo = [
-        s
-        for s in slides
-        if s.text.strip()
-        and _DIGIT.search(s.text)
-        and (force or previous.get(s.id) != s.content_hash)
-    ]
-    skipped = sum(1 for s in slides if s.id in previous and previous[s.id] == s.content_hash)
+    candidates = [s for s in slides if s.text.strip() and _DIGIT.search(s.text)]
+    todo = [s for s in candidates if force or previous.get(s.id) != s.content_hash]
+    skipped = len(candidates) - len(todo)
     llm = TrackedLLM(
         services.llm,
         services.sessionmaker,

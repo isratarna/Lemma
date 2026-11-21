@@ -7,6 +7,7 @@ import { courseAccess, type CourseAccess } from "@/lib/access";
 import { api, errorMessage, isApiError, type Course, type CourseUsage, type Document } from "@/lib/api";
 import { useAuth } from "@/lib/auth-state";
 import { buildSlideIndex, type Deck, type SlideIndex } from "@/lib/citations";
+import { demoCourseIds, useMe } from "@/lib/me";
 import { isTerminalDocumentStatus, pollWithBackoff, progressChanged } from "@/lib/poll";
 import { useResource } from "@/lib/useResource";
 import { ErrorMessage } from "@/components/ui";
@@ -54,6 +55,7 @@ const SECTIONS = [
 
 export function CourseWorkspace({ id, children }: { id: string; children: ReactNode }) {
   const auth = useAuth();
+  const me = useMe();
   const course = useResource<Course>(`course:${id}`, (signal) => api.getCourse(id, { signal }));
   const docs = useResource<Document[]>(`docs:${id}`, (signal) => api.listDocuments(id, { signal }));
   const { mutate: mutateDocs } = docs;
@@ -121,7 +123,7 @@ export function CourseWorkspace({ id, children }: { id: string; children: ReactN
 
   const decks = useMemo(() => slides.data ?? [], [slides.data]);
   const slideIndex = useMemo(() => buildSlideIndex(decks), [decks]);
-  const access = courseAccess(course.data, auth);
+  const access = courseAccess(course.data, auth, demoCourseIds(me));
 
   const value: Workspace = {
     courseId: id,
@@ -185,7 +187,7 @@ function SectionNav({ courseId }: { courseId: string }) {
   const base = `/courses/${encodeURIComponent(courseId)}`;
   return (
     <nav aria-label="Course sections">
-      <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0">
+      <ul className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
         {SECTIONS.map((s) => {
           const href = s.slug ? `${base}/${s.slug}` : base;
           const current = s.slug ? pathname.startsWith(href) : pathname === base || pathname === `${base}/`;

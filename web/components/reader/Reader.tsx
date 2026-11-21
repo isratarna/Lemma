@@ -1,14 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
-import { api, isApiError, type Document } from "@/lib/api";
+import { courseAccess } from "@/lib/access";
+import { FORBIDDEN_MESSAGE, api, errorMessage, isApiError, type Course, type Document, type Slide } from "@/lib/api";
+import { useAuth } from "@/lib/auth-state";
+import { parseSlideParam, slidesByPage } from "@/lib/citations";
 import { useElementWidth } from "@/lib/hooks";
+import { demoCourseIds, useMe } from "@/lib/me";
 import { openPdf } from "@/lib/pdf";
+import { findSlideByNumber, pageSlides, regionScrollTop, type PageSlides } from "@/lib/slides";
 import { useEffectiveTheme } from "@/lib/theme";
 import { useResource } from "@/lib/useResource";
-import { ErrorMessage, Spinner } from "@/components/ui";
+import { DemoBanner } from "@/components/course/DemoBanner";
+import { ErrorMessage, Notice, Spinner } from "@/components/ui";
 import { DEFAULT_INK, type InkSettings } from "./ink";
 import { useNotesAutosave } from "./notes";
 import { PAD_GAP, PAD_RATIO, PageRow, type PageSize } from "./PageRow";
@@ -25,16 +32,38 @@ interface LoadedPdf {
   firstPage: PageSize;
 }
 
+/** How long a deep-linked slide stays highlighted. */
+const FLASH_MS = 2800;
+
 function errorText(e: unknown, fallback: string): string {
-  if (isApiError(e)) return e.message;
-  if (e && typeof e === "object" && "status" in e && (e as { status: unknown }).status === 404) {
-    return "The PDF file for this document wasn't found.";
-  }
+  if (isApiError(e)) return errorMessage(e, fallback);
+  const status = e && typeof e === "object" && "status" in e ? (e as { status: unknown }).status : null;
+  if (status === 404) return "The PDF file for this document wasn't found.";
+  if (status === 409) return "This PowerPoint file hasn't been converted to PDF yet.";
+  if (status === 401) return "Please sign in to open this document.";
+  if (status === 403) return FORBIDDEN_MESSAGE;
   return fallback;
 }
 
 export function Reader({ id }: { id: string }) {
   const meta = useResource<Document>(`doc:${id}`, (signal) => api.getDocument(id, { signal }));
+  const courseId = meta.data?.course_id;
+  const course = useResource<Course>(courseId ? `course:${courseId}` : null, (signal) =>
+    api.getCourse(courseId!, { signal }),
+  );
+  const auth = useAuth();
+  const me = useMe();
+  const access = courseAccess(course.data ?? (courseId ? { id: courseId } : null), auth, demoCourseIds(me));
+  // A PPTX upload has no PDF (and page_count 0) until the server has converted it.
+  const hasPdf = (meta.data?.page_count ?? 0) > 0;
+  const slidesRes = useResource<Slide[]>(meta.data ? `slides:${id}:${meta.data.slide_count}` : null, (signal) =>
+    api.listSlides(id, { signal }),
+  );
+  const byPage = useMemo(() => {
+    const map = new Map<number, PageSlides>();
+    for (const [page, list] of slidesByPage(slidesRes.data ?? [])) map.set(page, pageSlides(list));
+    return map;
+  }, [slidesRes.data]);
   const { notes, status, error: saveError } = useNotesAutosave(id);
   const notesLoad = useResource<true>(`notes:${id}`, async (signal) => {
     const list = await api.listNotes(id, { signal });
@@ -42,7 +71,7 @@ export function Reader({ id }: { id: string }) {
     return true;
   });
 
-  const pdf = useResource<LoadedPdf>(`pdf:${id}`, async (signal) => {
+  const pdf = useResource<LoadedPdf>(hasPdf ? `pdf:${id}` : null, async (signal) => {
     const { task, doc } = await openPdf({
       url: api.documentFileUrl(id),
       httpHeaders: await api.documentFileHeaders(),
@@ -53,6 +82,15 @@ export function Reader({ id }: { id: string }) {
     const vp = (await d.getPage(1)).getViewport({ scale: 1 });
     return { doc: d, task, firstPage: { width: vp.width, height: vp.height } };
   });
+
+  // Follow a PPTX conversion until there is a PDF to open.
+  const converting = Boolean(meta.data && !hasPdf && meta.data.status !== "failed");
+  const { reload: reloadMeta } = meta;
+  useEffect(() => {
+    if (!converting) return;
+    const t = window.setInterval(reloadMeta, 3000);
+    return () => window.clearInterval(t);
+  }, [converting, reloadMeta]);
 
   useEffect(() => {
     const task = pdf.data?.task;
@@ -144,6 +182,51 @@ export function Reader({ id }: { id: string }) {
     el?.scrollIntoView({ block: "start" });
   };
 
+  // --- deep links: ?slide=N scrolls to the slide and highlights it ----------
+  const searchParams = useSearchParams();
+  const targetSlide = parseSlideParam(searchParams.get("slide"));
+  const [flash, setFlash] = useState<{ number: number; page: number; token: number } | null>(null);
+  const [missingSlide, setMissingSlide] = useState<number | null>(null);
+  const handled = useRef<string | null>(null);
+  const layoutReady = Boolean(
+    pdf.data && sizes.data && (notesLoad.data || notesLoad.error) && containerWidth > 0,
+  );
+  useEffect(() => {
+    if (targetSlide === null || !layoutReady || !slidesRes.data) return;
+    const key = `${targetSlide}:${searchParams.toString()}`;
+    if (handled.current === key) return;
+    const slide = findSlideByNumber(slidesRes.data, targetSlide);
+    // Wait a frame so the rows have their final sizes.
+    const raf = requestAnimationFrame(() => {
+      handled.current = key;
+      const root = scrollRef.current;
+      if (!slide) {
+        setMissingSlide(targetSlide);
+        return;
+      }
+      setMissingSlide(null);
+      const image = root?.querySelector<HTMLElement>(`[data-page="${slide.page}"] [data-page-image]`);
+      if (root && image) {
+        const pageTop = image.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+        root.scrollTo({
+          top: regionScrollTop({
+            pageTop,
+            pageHeight: image.offsetHeight,
+            bbox: slide.bbox,
+            viewportHeight: root.clientHeight,
+          }),
+        });
+      }
+      setFlash({ number: slide.number, page: slide.page, token: Date.now() });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [targetSlide, layoutReady, slidesRes.data, searchParams]);
+  useEffect(() => {
+    if (!flash) return;
+    const t = window.setTimeout(() => setFlash(null), FLASH_MS);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+
   const toggleDrawer = useCallback((page: number) => {
     setOpenDrawers((prev) => {
       const next = new Set(prev);
@@ -160,7 +243,7 @@ export function Reader({ id }: { id: string }) {
 
   // --- render ---------------------------------------------------------------
   const fatal = meta.error ?? pdf.error;
-  const readOnly = Boolean(notesLoad.error);
+  const readOnly = Boolean(notesLoad.error) || access.readOnly;
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col">
@@ -187,7 +270,7 @@ export function Reader({ id }: { id: string }) {
               <PageJump current={currentPage} total={numPages} onJump={goToPage} />
             )}
           </div>
-          <InkToolbar value={ink} onChange={setInk} />
+          {!access.readOnly && <InkToolbar value={ink} onChange={setInk} />}
           <ZoomControl zoom={zoom} onZoom={changeZoom} />
           {layout === "narrow" && numPages > 0 && (
             <button
@@ -199,11 +282,29 @@ export function Reader({ id }: { id: string }) {
               {allOpen ? "Hide all notes" : "Show all notes"}
             </button>
           )}
-          <div className="w-full sm:w-auto sm:max-w-64">
-            <SaveIndicator status={status} error={saveError} onRetry={notes.retryNow} />
-          </div>
+          {!access.readOnly && (
+            <div className="w-full sm:w-auto sm:max-w-64">
+              <SaveIndicator status={status} error={saveError} onRetry={notes.retryNow} />
+            </div>
+          )}
         </div>
-        {readOnly && (
+        {access.demo && (
+          <div className="px-4 pb-2">
+            <DemoBanner compact />
+          </div>
+        )}
+        {missingSlide !== null && (
+          <div className="px-4 pb-2">
+            <Notice tone="warning">
+              Slide {missingSlide} isn&apos;t in this document
+              {slidesRes.data?.length ? ` (it has ${slidesRes.data.length} slides)` : ""}. Showing the start instead.
+            </Notice>
+          </div>
+        )}
+        <p role="status" aria-live="polite" className="sr-only">
+          {flash ? `Showing slide ${flash.number}, on page ${flash.page}` : ""}
+        </p>
+        {Boolean(notesLoad.error) && (
           <div className="px-4 pb-2">
             <ErrorMessage onRetry={notesLoad.reload}>
               Couldn&apos;t load your margin notes ({errorText(notesLoad.error, "unknown error")}). Pads are
@@ -224,6 +325,22 @@ export function Reader({ id }: { id: string }) {
             <ErrorMessage onRetry={meta.error ? meta.reload : pdf.reload}>
               {errorText(fatal, "This PDF couldn't be opened.")}
             </ErrorMessage>
+          </div>
+        ) : meta.data && !hasPdf ? (
+          <div className="mx-auto max-w-xl py-10">
+            {meta.data.status === "failed" ? (
+              <ErrorMessage>
+                This file couldn&apos;t be converted to PDF{meta.data.error ? `: ${meta.data.error}` : "."}
+              </ErrorMessage>
+            ) : (
+              <Notice>
+                <p className="font-medium">Converting to PDF…</p>
+                <p className="mt-1 text-fg-muted">
+                  PowerPoint files are converted on the server before they can be read. This page opens the
+                  document when it&apos;s ready.
+                </p>
+              </Notice>
+            )}
           </div>
         ) : !pdf.data || (notesLoad.loading && !notesLoad.data) || containerWidth === 0 ? (
           <div className="flex justify-center py-16">
@@ -248,6 +365,8 @@ export function Reader({ id }: { id: string }) {
                   theme={theme}
                   readOnly={readOnly}
                   scrollRoot={scrollRef}
+                  slides={byPage.get(n)}
+                  flash={flash?.page === n ? flash : null}
                 />
               );
             })}

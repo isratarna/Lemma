@@ -265,7 +265,7 @@ describe("401 and 403 handling", () => {
   it("explains 403s as read-only access", () => {
     expect(errorMessage(new ApiError("http", 403, "x", undefined), "fb")).toBe(FORBIDDEN_MESSAGE);
     expect(errorMessage(new ApiError("http", 403, "x", { detail: "Demo courses are read-only" }), "fb")).toBe(
-      `${FORBIDDEN_MESSAGE} (Demo courses are read-only)`,
+      "Demo courses are read-only",
     );
     expect(errorMessage(new ApiError("http", 404, "Not found."), "fb")).toBe("Not found.");
     expect(errorMessage(new Error("boom"), "fb")).toBe("fb");
