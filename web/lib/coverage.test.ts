@@ -83,11 +83,11 @@ describe("coverageDecks", () => {
 });
 
 describe("headline and percent", () => {
-  it("states N of M slides cited with the backend's percentage", () => {
-    expect(coverageHeadline(coverage()).text).toBe("3 of 5 slides cited (60%)");
+  it("states N of M slides covered with the backend's percentage", () => {
+    expect(coverageHeadline(coverage()).text).toBe("3 of 5 slides covered (60%)");
     expect(
       coverageHeadline(coverage({ cited_slides: 1, slides_with_text: 1, percent_cited: 100 })).text,
-    ).toBe("1 of 1 slide cited (100%)");
+    ).toBe("1 of 1 slide covered (100%)");
   });
 
   it("formats percentages without overstating coverage", () => {

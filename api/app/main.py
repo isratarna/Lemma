@@ -17,6 +17,7 @@ from app.jobs import handlers as _job_handlers  # noqa: F401 - registers job han
 from app.routers import (
     courses,
     documents,
+    explanations,
     ingest,
     notecheck,
     notes,
@@ -66,8 +67,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        # pdf.js range loading reads these cross-origin.
-        expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
+        # pdf.js range loading reads the first three cross-origin; downloads read the
+        # filename from Content-Disposition.
+        expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "Content-Disposition"],
     )
 
     @app.get("/health", tags=["meta"])
@@ -82,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes.router, max_body_size=body_cap)
     app.include_router(ingest.router, max_body_size=body_cap)
     app.include_router(study_notes.router, max_body_size=body_cap)
+    app.include_router(explanations.router, max_body_size=body_cap)
     app.include_router(auth.router, max_body_size=body_cap)
     app.include_router(papers.router, max_body_size=body_cap)
     app.include_router(quiz.router, max_body_size=body_cap)

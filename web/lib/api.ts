@@ -20,6 +20,10 @@ import type {
   Errata,
   ExamSettings,
   ExamSettingsInput,
+  Explanation,
+  ExplanationCreate,
+  ExplanationFormat,
+  ExplanationSummary,
   GradeName,
   Mastery,
   NoteCheckRequest,
@@ -68,7 +72,8 @@ export type DocumentStatus = "uploaded" | "processing" | "ready" | "failed";
 export interface Document {
   id: string;
   course_id: string;
-  kind: DocumentKind;
+  /** "explanation": a PDF the app generated (an explanation deck), never uploaded. */
+  kind: DocumentKind | "explanation";
   filename: string;
   /** 0 until a converted upload (e.g. PPTX) has been processed. */
   page_count: number;
@@ -643,7 +648,30 @@ export function createApiClient(options: ApiClientOptions = {}) {
       json<NoteFeedback>("PATCH", `/note-feedback/${enc(feedbackId)}`, { json: { dismissed }, ...o }),
     getNoteFeedbackSummary: (courseId: string, o?: RequestOptions) =>
       json<NoteFeedbackSummary>("GET", `/courses/${enc(courseId)}/note-feedback/summary`, o),
+
+    // -- slide explanations ------------------------------------------------------------
+    createExplanation: (courseId: string, body: ExplanationCreate, o?: RequestOptions) =>
+      json<ExplanationSummary>("POST", `/courses/${enc(courseId)}/explanations`, { json: body, ...o }),
+    listExplanations: (courseId: string, o?: RequestOptions) =>
+      json<ExplanationSummary[]>("GET", `/courses/${enc(courseId)}/explanations`, o),
+    getExplanation: (id: string, o?: RequestOptions) =>
+      json<Explanation>("GET", `/explanations/${enc(id)}`, o),
+    deleteExplanation: async (id: string, o?: RequestOptions) => {
+      await request("DELETE", `/explanations/${enc(id)}`, o);
+    },
+    /** The explanation as a file (sent with the auth headers, so it can't be a plain link). */
+    downloadExplanation: async (id: string, format: ExplanationFormat, o?: RequestOptions) => {
+      const res = await request("GET", `/explanations/${enc(id)}/files/${format}`, o);
+      return { blob: await res.blob(), filename: attachmentName(res) ?? `explanation.${format}` };
+    },
   };
+}
+
+/** The filename in a Content-Disposition header, if any. */
+function attachmentName(res: Response): string | null {
+  const header = res.headers.get("Content-Disposition") ?? "";
+  const m = /filename="([^"]+)"/.exec(header);
+  return m ? m[1] : null;
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;

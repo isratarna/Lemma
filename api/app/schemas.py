@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 DocumentKind = Literal["slides", "past_paper"]
+# Kinds a stored document can have: uploads, plus PDFs the app generates (app.explain).
+StoredDocumentKind = Literal["slides", "past_paper", "explanation"]
 DocumentStatus = Literal["uploaded", "processing", "ready", "failed"]
 JobStatus = Literal["queued", "running", "done", "failed"]
 Side = Literal["left", "right"]
@@ -53,7 +55,7 @@ class Course(ORMModel):
 class Document(ORMModel):
     id: uuid.UUID
     course_id: uuid.UUID
-    kind: DocumentKind
+    kind: StoredDocumentKind
     filename: str
     page_count: int
     status: DocumentStatus
@@ -953,3 +955,65 @@ class VerifyResult(BaseModel):
     corrected_answer: str | None = None
     solutions_agree: bool | None = None
     duration_ms: int | None = None
+
+
+# -- slide explanations (app.explain) ----------------------------------------------------
+
+ExplanationStyle = Literal["simple", "detailed", "exam", "beginner", "custom"]
+ExplanationFormat = Literal["pdf", "html", "pptx"]
+
+
+class ExplanationCreate(BaseModel):
+    document_id: uuid.UUID
+    style: ExplanationStyle = "simple"
+    # The student's own wishes (tone, depth, language). Required for style "custom".
+    instructions: str = Field(default="", max_length=1000)
+    formats: list[ExplanationFormat] = Field(default_factory=lambda: ["pdf"], min_length=1)
+
+
+class ExplanationTerm(BaseModel):
+    term: str
+    meaning: str
+
+
+class ExplanationIssue(BaseModel):
+    # "formula": a quoted formula is not on the cited slides (checked in code).
+    # "review": the AI review found a statement the cited slides don't support.
+    kind: Literal["formula", "review"]
+    detail: str
+
+
+class ExplanationSlide(BaseModel):
+    topic: str
+    title: str
+    explanation: str
+    key_terms: list[ExplanationTerm]
+    formulas: list[str]
+    example: str
+    slide_ids: list[uuid.UUID]
+    # First and last page of this slide in the explanation PDF (1-based).
+    pages: list[int]
+    issues: list[ExplanationIssue]
+
+
+class ExplanationSummary(BaseModel):
+    id: uuid.UUID
+    course_id: uuid.UUID
+    document_id: uuid.UUID
+    document_filename: str
+    output_document_id: uuid.UUID | None
+    style: ExplanationStyle
+    instructions: str
+    formats: list[ExplanationFormat]
+    # "queued" | "running" | "failed" while there is no output yet; "done" once there is.
+    status: JobStatus
+    job: Job | None
+    slide_count: int
+    issue_count: int
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class Explanation(ExplanationSummary):
+    slides: list[ExplanationSlide]
+    coverage: Coverage

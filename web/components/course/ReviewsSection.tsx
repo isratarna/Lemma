@@ -35,8 +35,8 @@ export function ReviewsSection() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Reviews"
-        description="Cards from questions you got wrong. Each one comes back when you are about to forget it: the better you remember, the longer the wait."
+        title="Review mistakes"
+        description="Every question you get wrong in a quiz (or a mistake found in your notes) becomes a card. Each card comes back just before you'd forget it: the better you remember it, the longer until you see it again."
       />
       {auth.status === "anonymous" && <Notice>Sign in to review cards. They are saved to your account.</Notice>}
       {due.error && !due.data ? (

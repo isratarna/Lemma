@@ -14,19 +14,19 @@ export type CellStatus = "cited" | "backfilled" | "skipped" | "no_text" | "missi
 export const STATUS_ORDER: CellStatus[] = ["cited", "backfilled", "skipped", "no_text", "missing"];
 
 export const STATUS_LABELS: Record<CellStatus, string> = {
-  cited: "Cited",
-  backfilled: "Backfilled",
-  skipped: "Skipped (with reason)",
+  cited: "In the notes",
+  backfilled: "In the notes (placed by position)",
+  skipped: "Left out on purpose",
   no_text: "No text",
-  missing: "Missing",
+  missing: "Missed",
 };
 
 export const STATUS_HINTS: Record<CellStatus, string> = {
-  cited: "At least one note point cites this slide.",
-  backfilled: "Cited, but the topic model left it out; it was placed in a topic by position.",
-  skipped: "Not cited: the notes say why there is nothing to revise.",
-  no_text: "Not cited: no text could be read from this slide.",
-  missing: "Not cited and no reason given: a silent gap.",
+  cited: "At least one point in the study notes comes from this slide.",
+  backfilled: "In the notes, but put in a topic because of where it sits in the slides.",
+  skipped: "Not in the notes, with a reason (for example a title or contents slide).",
+  no_text: "No text could be read from this slide (for example a picture only).",
+  missing: "Not in the notes and no reason given. Worth reading yourself.",
 };
 
 export interface CoverageCell {
@@ -108,7 +108,7 @@ export function coverageHeadline(coverage: Coverage): CoverageHeadline {
   const total = coverage.slides_with_text;
   const percent = formatPercent(coverage.percent_cited);
   const noun = total === 1 ? "slide" : "slides";
-  return { cited, total, percent, text: `${cited} of ${total} ${noun} cited (${percent}%)` };
+  return { cited, total, percent, text: `${cited} of ${total} ${noun} covered (${percent}%)` };
 }
 
 /** Slide ids that topics attached by position, across all topics. */

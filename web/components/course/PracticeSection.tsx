@@ -16,6 +16,7 @@ import {
   type Topic,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-state";
+import { groupByChapter } from "@/lib/chapters";
 import { citationLinks, type SlideIndex } from "@/lib/citations";
 import {
   CREDIT_LABEL,
@@ -37,13 +38,13 @@ import { SlideChips } from "./SlideChips";
 import { VerdictPill } from "./VerifierPill";
 
 const MODES: { value: QuizMode; label: string; hint: string }[] = [
-  { value: "mixed", label: "Mixed", hint: "Past-paper questions first, then new ones to fill the gaps." },
+  { value: "mixed", label: "Both", hint: "Real past-paper questions first, then new ones to fill the gaps." },
   { value: "past_paper", label: "Past papers only", hint: "Real questions from your uploaded papers." },
-  { value: "generated", label: "New questions", hint: "Questions written from your slides in the style of the papers." },
+  { value: "generated", label: "New questions", hint: "Fresh questions written from your slides, in the style of your exams." },
 ];
 
 const MODE_LABEL: Record<QuizMode, string> = {
-  mixed: "Mixed",
+  mixed: "Both",
   past_paper: "Past papers",
   generated: "New questions",
 };
@@ -52,6 +53,8 @@ export function PracticeSection() {
   const { courseId } = useWorkspace();
   const params = useSearchParams();
   const quizId = params.get("quiz");
+  // Topic pages link here with ?topics=<id>,<id> to start from those topics.
+  const presetTopics = params.get("topics");
   const auth = useAuth();
   const router = useRouter();
   const base = `/courses/${encodeURIComponent(courseId)}/practice`;
@@ -60,8 +63,8 @@ export function PracticeSection() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Practice"
-        description="Answer questions one at a time. Each answer is graded with partial credit, shown next to the correct one with the slides it comes from, and updates how well each topic is known."
+        title="Quiz"
+        description="Answer questions one at a time. Each answer is marked straight away (with part marks), shown next to the right answer and the slides to read again."
       />
       {auth.status === "anonymous" && (
         <Notice>Sign in to practise. Your answers and progress are saved to your account.</Notice>
@@ -70,7 +73,13 @@ export function PracticeSection() {
         <QuizRunner key={quizId} quizId={quizId} courseId={courseId} onExit={() => router.push(base)} />
       ) : (
         <>
-          <QuizBuilder courseId={courseId} disabled={!canPractise} onCreated={(id) => router.push(`${base}?quiz=${id}`)} />
+          <QuizBuilder
+            key={presetTopics ?? ""}
+            courseId={courseId}
+            disabled={!canPractise}
+            initialTopics={presetTopics ? presetTopics.split(",").filter(Boolean) : []}
+            onCreated={(id) => router.push(`${base}?quiz=${id}`)}
+          />
           <PastQuizzes courseId={courseId} base={base} />
         </>
       )}
@@ -81,17 +90,19 @@ export function PracticeSection() {
 function QuizBuilder({
   courseId,
   disabled,
+  initialTopics,
   onCreated,
 }: {
   courseId: string;
   disabled: boolean;
+  initialTopics: string[];
   onCreated: (quizId: string) => void;
 }) {
   const ws = useWorkspace();
   const topics = useResource<Topic[]>(`topics:${courseId}:${ws.readyKey}`, (signal) =>
     api.listTopics(courseId, { signal }),
   );
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialTopics));
   const [size, setSize] = useState("10");
   const [mode, setMode] = useState<QuizMode>("mixed");
   const [busy, setBusy] = useState(false);
@@ -100,6 +111,27 @@ function QuizBuilder({
   const sizeNumber = Number(size);
   const sizeOk = Number.isInteger(sizeNumber) && sizeNumber >= 1 && sizeNumber <= 30;
   const list = topics.data ?? [];
+  const chapters = useMemo(
+    () => groupByChapter(ws.decks, topics.data ?? [], (t) => t.slide_ids, ws.slideIndex).filter((c) => c.items.length > 0),
+    [ws.decks, topics.data, ws.slideIndex],
+  );
+  const toggle = (topicId: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(topicId)) next.delete(topicId);
+      else next.add(topicId);
+      return next;
+    });
+  const toggleChapter = (ids: string[]) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const all = ids.every((i) => next.has(i));
+      for (const i of ids) {
+        if (all) next.delete(i);
+        else next.add(i);
+      }
+      return next;
+    });
 
   async function start(e: React.FormEvent) {
     e.preventDefault();
@@ -117,10 +149,10 @@ function QuizBuilder({
 
   return (
     <form onSubmit={start} className="space-y-5 rounded-lg border border-line bg-surface p-4" aria-label="Build a quiz">
-      <h3 className="text-base font-semibold">Build a quiz</h3>
+      <h3 className="text-base font-semibold">Make a quiz</h3>
 
       <fieldset>
-        <legend className="mb-1 text-sm font-medium">Topics</legend>
+        <legend className="mb-1 text-sm font-medium">Which topics?</legend>
         {topics.error && !topics.data ? (
           <ErrorMessage onRetry={topics.reload}>{errorMessage(topics.error, "Couldn't load topics.")}</ErrorMessage>
         ) : !topics.data ? (
@@ -131,7 +163,7 @@ function QuizBuilder({
           <>
             <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
               <span className="text-fg-muted">
-                {selected.size === 0 ? "None selected: the whole course" : `${selected.size} selected`}
+                {selected.size === 0 ? "None ticked, so the quiz covers the whole course" : `${selected.size} ticked`}
               </span>
               <button type="button" className="text-accent underline underline-offset-2" onClick={() => setSelected(new Set(list.map((t) => t.id)))}>
                 Select all
@@ -140,25 +172,36 @@ function QuizBuilder({
                 Clear
               </button>
             </div>
-            <div className="grid max-h-60 gap-1 overflow-y-auto rounded-md border border-line p-2 sm:grid-cols-2">
-              {list.map((t) => (
-                <label key={t.id} className="flex items-start gap-2 rounded px-1 py-0.5 text-sm hover:bg-surface-muted">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(t.id)}
-                    onChange={() =>
-                      setSelected((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(t.id)) next.delete(t.id);
-                        else next.add(t.id);
-                        return next;
-                      })
-                    }
-                    className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
-                  />
-                  <span>{t.name}</span>
-                </label>
-              ))}
+            <div className="max-h-80 space-y-3 overflow-y-auto rounded-md border border-line p-2">
+              {(chapters.length > 0 ? chapters : [{ documentId: "all", name: "", slideCount: 0, items: list }]).map((c) => {
+                const ids = c.items.map((t) => t.id);
+                const allTicked = ids.length > 0 && ids.every((i) => selected.has(i));
+                return (
+                  <div key={c.documentId || "other"}>
+                    {chapters.length > 1 && (
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1 pb-1">
+                        <span className="text-xs font-semibold tracking-wide text-fg-muted uppercase">{c.name}</span>
+                        <button type="button" className="text-xs text-accent underline underline-offset-2" onClick={() => toggleChapter(ids)}>
+                          {allTicked ? "Untick chapter" : "Tick whole chapter"}
+                        </button>
+                      </div>
+                    )}
+                    <div className="grid gap-1 sm:grid-cols-2">
+                      {c.items.map((t) => (
+                        <label key={t.id} className="flex items-start gap-2 rounded px-1 py-0.5 text-sm hover:bg-surface-muted">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(t.id)}
+                            onChange={() => toggle(t.id)}
+                            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                          />
+                          <span>{t.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
@@ -167,7 +210,7 @@ function QuizBuilder({
       <div className="grid gap-5 sm:grid-cols-[8rem_1fr]">
         <div>
           <label htmlFor={sizeId} className="mb-1 block text-sm font-medium">
-            Questions
+            How many questions?
           </label>
           <input
             id={sizeId}
@@ -186,7 +229,7 @@ function QuizBuilder({
           </p>
         </div>
         <fieldset>
-          <legend className="mb-1 text-sm font-medium">Questions from</legend>
+          <legend className="mb-1 text-sm font-medium">Where should questions come from?</legend>
           <div className="space-y-1.5">
             {MODES.map((m) => (
               <label key={m.value} className="flex items-start gap-2 text-sm">

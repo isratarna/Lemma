@@ -122,10 +122,10 @@ export function summaryChip(s: NoteFeedbackSummary | null | undefined): {
 } {
   if (!s || s.checked_pads === 0) return { text: "Notes not checked yet", tone: "none" };
   const parts: string[] = [];
-  if (s.issues > 0) parts.push(plural(s.issues, "mistake"));
+  if (s.issues > 0) parts.push(`${plural(s.issues, "mistake")} in your notes`);
   if (s.warnings > 0) parts.push(`${s.warnings} to check`);
   if (s.stale > 0) parts.push(`${s.stale} out of date`);
-  if (parts.length === 0) return { text: `No problems found in ${plural(s.checked_pads, "pad")}`, tone: "clear" };
+  if (parts.length === 0) return { text: `No problems found (${s.checked_pads} ${s.checked_pads === 1 ? "note" : "notes"} checked)`, tone: "clear" };
   return { text: parts.join(", "), tone: s.issues > 0 || s.warnings > 0 ? "attention" : "none" };
 }
 

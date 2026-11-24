@@ -231,9 +231,11 @@ def make_router(settings: Settings) -> APIRouter:
         course_id: uuid.UUID, db: DbSession, user: CurrentUser
     ) -> list[schemas.Document]:
         course = get_owned_course(db, user, course_id)
+        # Explanation PDFs are generated, not uploaded: they are listed with their
+        # explanation (GET /courses/{id}/explanations), not here.
         docs = db.scalars(
             select(Document)
-            .where(Document.course_id == course.id)
+            .where(Document.course_id == course.id, Document.kind != "explanation")
             .order_by(Document.created_at, Document.id)
         )
         return [schemas.Document.model_validate(d) for d in docs]

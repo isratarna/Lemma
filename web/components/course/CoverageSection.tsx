@@ -52,9 +52,12 @@ export function CoverageSection() {
 
   return (
     <div className="space-y-6">
+      <Link href={`${base}/notes`} className="inline-flex items-center gap-1 text-sm text-fg-muted hover:text-fg">
+        <span aria-hidden>←</span> Study notes
+      </Link>
       <SectionHeader
-        title="Coverage"
-        description="Proof that the study notes leave no slide out: every slide is cited, skipped with a reason, or flagged as missing."
+        title="Check every slide"
+        description="Did the study notes leave anything out? Every slide is shown below: each one should be in the notes, or have a reason for being left out. Click a slide to open it."
         actions={
           <Button
             onClick={() => {
@@ -77,7 +80,7 @@ export function CoverageSection() {
           <Link href={base} className="text-accent underline underline-offset-2">
             Upload lecture slides
           </Link>{" "}
-          to check coverage.
+          to check them.
         </EmptyState>
       ) : (
         <>
@@ -85,7 +88,7 @@ export function CoverageSection() {
 
           <section aria-labelledby="coverage-legend" className="rounded-lg border border-line bg-surface p-4">
             <h3 id="coverage-legend" className="text-sm font-medium">
-              Key
+              What the boxes mean
             </h3>
             <ul className="mt-2 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               {STATUS_ORDER.map((s) => (
@@ -127,27 +130,21 @@ export function CoverageSection() {
           )}
 
           <GapList
-            title="Skipped, with reasons"
-            empty="No slides were skipped."
+            title="Left out on purpose"
+            empty="No slides were left out."
             slides={c.skipped}
             deckNames={deckNames}
             showReason
           />
           <GapList
-            title="Missing"
-            empty={c.generated ? "No silent gaps: every slide with text is cited or skipped with a reason." : "Generate study notes to check for gaps."}
+            title="Missed slides"
+            empty={c.generated ? "None: every slide with text is in the notes or has a reason." : "Write the study notes first, then check them here."}
             slides={c.generated ? c.missing : []}
             deckNames={deckNames}
             tone="danger"
           />
           {c.no_text.length > 0 && (
-            <GapList title="No text" empty="" slides={c.no_text} deckNames={deckNames} showReason />
-          )}
-          {c.invalid_citations_dropped > 0 && (
-            <p className="text-xs text-fg-muted">
-              {c.invalid_citations_dropped} {c.invalid_citations_dropped === 1 ? "citation" : "citations"} to slides
-              outside the notes&apos; sources were dropped and not counted.
-            </p>
+            <GapList title="Slides with no text" empty="" slides={c.no_text} deckNames={deckNames} showReason />
           )}
         </>
       )}
@@ -164,7 +161,7 @@ function Headline({ coverage, notesHref }: { coverage: Coverage; notesHref: stri
       </p>
       <ProgressBar
         className="mt-3"
-        label="Slides cited"
+        label="Slides covered by the notes"
         value={h.total ? h.cited / h.total : 0}
       />
       <p className="mt-2 text-sm text-fg-muted">
@@ -172,29 +169,29 @@ function Headline({ coverage, notesHref }: { coverage: Coverage; notesHref: stri
           <>
             No study notes yet.{" "}
             <Link href={notesHref} className="text-accent underline-offset-2 hover:underline">
-              Generate them
-            </Link>{" "}
-            to see which slides they cite.
+              Write them first
+            </Link>
+            , then come back to check them.
           </>
         ) : coverage.complete ? (
           <>
             <span aria-hidden className="text-success">✓ </span>
-            Complete: every slide with text is cited or skipped with a reason.
+            Nothing left out: every slide with text is in the notes or has a reason.
           </>
         ) : (
           <>
             <span aria-hidden className="text-danger">! </span>
             {coverage.missing.length === 1
-              ? "1 slide is not covered and has no reason given."
-              : `${coverage.missing.length} slides are not covered and have no reason given.`}
+              ? "1 slide isn't in the notes. Read it yourself to be safe."
+              : `${coverage.missing.length} slides aren't in the notes. Read them yourself to be safe.`}
           </>
         )}
         {coverage.total_slides !== coverage.slides_with_text && (
           <>
             {" "}
             {coverage.total_slides - coverage.slides_with_text === 1
-              ? `1 of ${coverage.total_slides} slides has no text and isn't counted.`
-              : `${coverage.total_slides - coverage.slides_with_text} of ${coverage.total_slides} slides have no text and aren't counted.`}
+              ? `1 of ${coverage.total_slides} slides has no text (for example a picture), so it isn't counted.`
+              : `${coverage.total_slides - coverage.slides_with_text} of ${coverage.total_slides} slides have no text (for example pictures), so they aren't counted.`}
           </>
         )}
       </p>

@@ -198,7 +198,7 @@ def course_plan(
     inputs, papers_used = topic_inputs(session, user_id, course_id)
     notes: list[str] = []
     if setting.exam_date is None:
-        notes.append("Set an exam date (PUT /courses/{id}/exam) to get a day-by-day plan.")
+        notes.append("Set your exam date to get a day-by-day plan.")
         return PlanOutcome(today, None, inputs, papers_used, notes)
     if setting.exam_date < today:
         notes.append("The exam date has passed. Set the next exam date to plan again.")

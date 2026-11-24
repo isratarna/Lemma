@@ -122,15 +122,15 @@ describe("course summary chip", () => {
     expect(summaryChip({ ...base, checked_pads: 0 }).tone).toBe("none");
   });
   it("is calm when nothing was found", () => {
-    expect(summaryChip(base)).toEqual({ text: "No problems found in 4 pads", tone: "clear" });
-    expect(summaryChip({ ...base, checked_pads: 1 }).text).toBe("No problems found in 1 pad");
+    expect(summaryChip(base)).toEqual({ text: "No problems found (4 notes checked)", tone: "clear" });
+    expect(summaryChip({ ...base, checked_pads: 1 }).text).toBe("No problems found (1 note checked)");
   });
   it("lists what needs attention", () => {
     expect(summaryChip({ ...base, issues: 2, warnings: 3, stale: 1 })).toEqual({
-      text: "2 mistakes, 3 to check, 1 out of date",
+      text: "2 mistakes in your notes, 3 to check, 1 out of date",
       tone: "attention",
     });
-    expect(summaryChip({ ...base, issues: 1 }).text).toBe("1 mistake");
+    expect(summaryChip({ ...base, issues: 1 }).text).toBe("1 mistake in your notes");
   });
 });
 

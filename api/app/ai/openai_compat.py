@@ -47,8 +47,8 @@ class Preset:
 PRESETS: dict[str, Preset] = {
     "gemini": Preset(
         base_url="https://generativelanguage.googleapis.com/v1beta/openai",
-        fast="gemini-2.5-flash-lite",
-        smart="gemini-2.5-flash",
+        fast="gemini-3.5-flash-lite",
+        smart="gemini-3.6-flash",
         vision=True,
     ),
     "groq": Preset(

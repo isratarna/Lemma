@@ -50,7 +50,7 @@ export function NoteCheckerBar({
           Check my notes: page {currentPage}
         </Button>
         <Button onClick={() => onCheck(null)} disabled={off || runner.active} title={disabledReason ?? undefined}>
-          Whole document
+          Check all pages
         </Button>
         {counts.open + counts.dismissed > 0 && (
           <>
@@ -74,7 +74,7 @@ export function NoteCheckerBar({
                   onChange={(e) => onShowDismissed(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[var(--accent)]"
                 />
-                Dismissed ({counts.dismissed})
+                Show dismissed ({counts.dismissed})
               </label>
             )}
           </>
@@ -82,7 +82,8 @@ export function NoteCheckerBar({
       </div>
       {off && <p className="mt-1 text-xs text-fg-muted">{disabledReason}</p>}
       <p className="mt-1 text-xs text-fg-muted">
-        The checker only reads your notes and comments on them. It never changes what you wrote.
+        Write or draw in the margins beside each page, then ask Lemma to check your notes against the slides. It
+        only adds comments: it never changes what you wrote.
       </p>
       {error && (
         <p role="alert" className="mt-1 text-xs text-danger">

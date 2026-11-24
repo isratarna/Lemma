@@ -3,7 +3,7 @@
  * (reviews, exam settings, plan, triage, mastery) and the note checker.
  * Mirrors api/app/schemas.py; re-exported from ./api.
  */
-import type { Side } from "./api";
+import type { Coverage, Job, JobStatus, Side } from "./api";
 
 // -- past papers ---------------------------------------------------------------------
 
@@ -502,4 +502,61 @@ export interface NoteFeedbackSummary {
   warnings: number;
   stale: number;
   by_document: { document_id: string; issues: number; warnings: number }[];
+}
+
+// -- slide explanations ---------------------------------------------------------------
+
+export type ExplanationStyle = "simple" | "detailed" | "exam" | "beginner" | "custom";
+export type ExplanationFormat = "pdf" | "html" | "pptx";
+
+export interface ExplanationCreate {
+  document_id: string;
+  style: ExplanationStyle;
+  /** The student's own wishes (tone, depth, language). Required for style "custom". */
+  instructions?: string;
+  formats: ExplanationFormat[];
+}
+
+export interface ExplanationIssue {
+  /** "formula": a quoted formula isn't on the cited slides (checked in code); "review": the AI review flagged it. */
+  kind: "formula" | "review";
+  detail: string;
+}
+
+export interface ExplanationSlide {
+  topic: string;
+  title: string;
+  explanation: string;
+  key_terms: { term: string; meaning: string }[];
+  formulas: string[];
+  example: string;
+  /** The original slides this explains. */
+  slide_ids: string[];
+  /** [first, last] page of this slide in the explanation PDF, 1-based. */
+  pages: number[];
+  issues: ExplanationIssue[];
+}
+
+export interface ExplanationSummary {
+  id: string;
+  course_id: string;
+  document_id: string;
+  document_filename: string;
+  /** The explanation PDF, as a document with margin notes (null until written). */
+  output_document_id: string | null;
+  style: ExplanationStyle;
+  instructions: string;
+  formats: ExplanationFormat[];
+  /** "done" once written; otherwise the job's status. */
+  status: JobStatus;
+  job: Job | null;
+  slide_count: number;
+  issue_count: number;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface Explanation extends ExplanationSummary {
+  slides: ExplanationSlide[];
+  coverage: Coverage;
 }

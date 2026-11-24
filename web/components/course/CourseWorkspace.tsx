@@ -11,6 +11,7 @@ import { demoCourseIds, useMe } from "@/lib/me";
 import { isTerminalDocumentStatus, pollWithBackoff, progressChanged } from "@/lib/poll";
 import { useResource } from "@/lib/useResource";
 import { ErrorMessage } from "@/components/ui";
+import { CourseSearch } from "./CourseSearch";
 import { DemoAttribution } from "./DemoAttribution";
 import { DemoBanner } from "./DemoBanner";
 import { UsagePanel } from "./UsagePanel";
@@ -46,34 +47,44 @@ export function useWorkspace(): Workspace {
   return ws;
 }
 
-const SECTION_GROUPS = [
+/**
+ * The course sidebar, in the order a student works: their files, then learning
+ * the material, then exams, then practice. Each item has a short plain-language
+ * hint so nobody has to guess what a page is for.
+ */
+const SECTION_GROUPS: {
+  label: string;
+  items: { slug: string; label: string; hint: string; also?: string[] }[];
+}[] = [
   {
-    label: "Material",
+    label: "Your course",
+    items: [{ slug: "", label: "Files", hint: "Your slides and past papers" }],
+  },
+  {
+    label: "Learn",
     items: [
-      { slug: "", label: "Documents" },
-      { slug: "topics", label: "Topics" },
-      { slug: "notes", label: "Study notes" },
-      { slug: "coverage", label: "Coverage" },
-      { slug: "search", label: "Search" },
+      { slug: "explain", label: "Explain slides", hint: "Your slides in easier words" },
+      { slug: "topics", label: "Topics", hint: "Each chapter, topic by topic" },
+      { slug: "notes", label: "Study notes", hint: "Short revision notes", also: ["coverage"] },
+      { slug: "errata", label: "Slide mistakes", hint: "Errors in your slides" },
     ],
   },
   {
-    label: "Past papers",
+    label: "Exams",
     items: [
-      { slug: "papers", label: "Papers" },
-      { slug: "trends", label: "Trends" },
-      { slug: "errata", label: "Errata" },
+      { slug: "papers", label: "Past papers", hint: "Old exams, with answers" },
+      { slug: "trends", label: "Exam trends", hint: "What comes up most often" },
     ],
   },
   {
-    label: "Study",
+    label: "Practise",
     items: [
-      { slug: "practice", label: "Practice" },
-      { slug: "reviews", label: "Reviews" },
-      { slug: "plan", label: "Plan" },
+      { slug: "practice", label: "Quiz", hint: "Test yourself" },
+      { slug: "reviews", label: "Review mistakes", hint: "Go over what you got wrong" },
+      { slug: "plan", label: "Study plan", hint: "Day by day until your exam" },
     ],
   },
-] as const;
+];
 
 export function CourseWorkspace({ id, children }: { id: string; children: ReactNode }) {
   const auth = useAuth();
@@ -181,9 +192,12 @@ export function CourseWorkspace({ id, children }: { id: string; children: ReactN
     <WorkspaceContext.Provider value={value}>
       <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 md:pt-8">
         <BackLink />
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-          {course.data ? course.data.title : <span className="text-fg-muted">Loading…</span>}
-        </h1>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight">
+            {course.data ? course.data.title : <span className="text-fg-muted">Loading…</span>}
+          </h1>
+          <CourseSearch courseId={id} docs={docs.data} />
+        </div>
         {access.demo && (
           <div className="mt-4 space-y-2">
             <DemoBanner />
@@ -208,29 +222,40 @@ export function CourseWorkspace({ id, children }: { id: string; children: ReactN
 function SectionNav({ courseId }: { courseId: string }) {
   const pathname = usePathname();
   const base = `/courses/${encodeURIComponent(courseId)}`;
+  const isAt = (slug: string) => {
+    const href = `${base}/${slug}`;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
   return (
-    <nav aria-label="Course sections" className="space-y-3 md:space-y-5">
+    <nav aria-label="Course sections" className="flex flex-wrap gap-1 md:block md:space-y-5">
       {SECTION_GROUPS.map((group) => (
-        <div key={group.label} className="md:block">
+        <div key={group.label} className="contents md:block">
           <p className="hidden px-3 pb-1 text-[11px] font-semibold tracking-wide text-fg-muted uppercase md:block">
             {group.label}
           </p>
-          <ul aria-label={group.label} className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
+          <ul aria-label={group.label} className="contents md:flex md:flex-col md:gap-0.5">
             {group.items.map((s) => {
               const href = s.slug ? `${base}/${s.slug}` : base;
-              const current = s.slug ? pathname.startsWith(href) : pathname === base || pathname === `${base}/`;
+              const current = s.slug
+                ? isAt(s.slug) || (s.also ?? []).some(isAt)
+                : pathname === base || pathname === `${base}/`;
+              const hintId = `nav-hint-${s.slug || "files"}`;
               return (
                 <li key={s.slug} className="shrink-0">
                   <Link
                     href={href}
                     aria-current={current ? "page" : undefined}
-                    className={`block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                    aria-describedby={hintId}
+                    className={`block rounded-md px-2.5 py-1 text-sm whitespace-nowrap md:px-3 md:py-1.5 transition-colors md:whitespace-normal ${
                       current
                         ? "bg-accent-soft font-medium text-fg"
                         : "text-fg-muted hover:bg-surface-muted hover:text-fg"
                     }`}
                   >
                     {s.label}
+                    <span id={hintId} aria-hidden className="hidden text-xs font-normal text-fg-muted md:block">
+                      {s.hint}
+                    </span>
                   </Link>
                 </li>
               );

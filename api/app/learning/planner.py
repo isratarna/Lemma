@@ -343,16 +343,15 @@ class _Planner:
     def learn_reason(self, tid: str, m0: float, m1: float, gain: float, unlocks: str | None) -> str:
         t = self.topics[tid]
         own = (
-            f"worth ~{_pct(t.exam_weight)} of marks, mastery {_pct(m0)} "
-            f"(about {_pct(m1)} after this block, +{gain * 100:.1f} marks per 100)"
+            f"worth about {_pct(t.exam_weight)} of the exam. You know about {_pct(m0)} of it now, "
+            f"and about {_pct(m1)} after this session (+{gain * 100:.1f} marks out of 100)"
         )
         if unlocks is None:
             return own[0].upper() + own[1:] + "."
         dep = self.topics[unlocks]
         return (
-            f"Prerequisite for {dep.label} (worth ~{_pct(dep.exam_weight)} of marks), which "
-            f"needs {t.label} at {_pct(self.cfg.prerequisite_threshold)} mastery first. "
-            f"{t.label}: {own}."
+            f"Learn this before {dep.label} (worth about {_pct(dep.exam_weight)} of the exam), "
+            f"which builds on it. {t.label} is {own}."
         )
 
     def study(self, st: _DayState, cand: _Candidate, minutes: int) -> None:
@@ -426,7 +425,7 @@ class _Planner:
         if cleared <= 0:
             return
         self.backlog -= cleared
-        reason = f"{cleared} spaced-repetition card{'s' if cleared != 1 else ''} due"
+        reason = f"{cleared} mistake card{'s' if cleared != 1 else ''} to go over again"
         if self.backlog:
             reason += f"; {self.backlog} more carried over to the next day"
         st.add(_Draft(BlockKind.REVIEW, None, minutes, reason + ".", review_cards=cleared))
@@ -447,9 +446,9 @@ class _Planner:
             first = self.first_studied[tid]
             t = self.topics[tid]
             reason = (
-                f"Spaced recap of {t.label}, first studied {first:%a %d %b} "
+                f"Quick recap of {t.label}, first studied {first:%a %d %b} "
                 f"({_days_ago((st.day - first).days)}), so it sticks. "
-                f"Worth ~{_pct(t.exam_weight)} of marks."
+                f"Worth about {_pct(t.exam_weight)} of the exam."
             )
             m = self.m[tid]
             st.add(_Draft(BlockKind.REVISIT, tid, minutes, reason, m, m))
@@ -470,8 +469,9 @@ class _Planner:
             t = self.topics[tid]
             minutes = each + (1 if i < extra else 0)
             reason = (
-                f"Day before the exam: light review only, no new material. {t.label} is worth "
-                f"~{_pct(t.exam_weight)} of marks (mastery about {_pct(self.m[tid])})."
+                f"Day before the exam: a light recap only, nothing new. {t.label} is worth "
+                f"about {_pct(t.exam_weight)} of the exam, and you know about "
+                f"{_pct(self.m[tid])} of it."
             )
             st.add(_Draft(BlockKind.LIGHT_REVIEW, tid, minutes, reason, self.m[tid], self.m[tid]))
 
@@ -556,13 +556,13 @@ def build_plan(
         )
     elif days and unused >= cfg.min_block_minutes and total_capacity > 0:
         notes.append(
-            f"You have more time than you need: about {unused / 60:.1f} hours left free after "
-            f"every topic reaches {_pct(cfg.mastery_target)} projected mastery."
+            f"You have more time than you need: about {unused / 60:.1f} hours are left free once "
+            f"you know every topic to about {_pct(cfg.mastery_target)}."
         )
     if planner.backlog:
-        notes.append(f"{planner.backlog} review card(s) did not fit before the exam.")
+        notes.append(f"{planner.backlog} mistake card(s) did not fit before the exam.")
     if planner.dropped_revisits:
-        notes.append(f"{planner.dropped_revisits} spaced recap(s) were dropped for lack of time.")
+        notes.append(f"{planner.dropped_revisits} quick recap(s) were dropped for lack of time.")
 
     return StudyPlan(
         today=today,

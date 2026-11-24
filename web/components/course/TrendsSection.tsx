@@ -31,8 +31,8 @@ export function TrendsSection() {
   return (
     <div className="space-y-8">
       <SectionHeader
-        title="Trends"
-        description="Which topics past papers examine, how many marks they carry, and which are likely to come up next. Recent papers count for more."
+        title="Exam trends"
+        description="Which topics come up most in your past papers, how many marks they're worth, and which are likely in the next exam. Recent papers count for more."
       />
 
       {trends.error && !trends.data ? (
@@ -42,13 +42,13 @@ export function TrendsSection() {
       ) : trends.data.n_papers === 0 || trends.data.topics.length === 0 ? (
         <>
           <EmptyState title="No trends yet">
-            Trends need past papers whose questions are mapped to topics. Upload papers under{" "}
-            <Link href={`/courses/${encodeURIComponent(courseId)}`} className="text-accent underline underline-offset-2">
-              Documents
+            Trends come from your past papers.{" "}
+            <Link href={`/courses/${encodeURIComponent(courseId)}#add-files`} className="text-accent underline underline-offset-2">
+              Add a few old exams
             </Link>{" "}
-            and check the year of each on the{" "}
+            (two or more works best), then check each one has the right year on the{" "}
             <Link href={`/courses/${encodeURIComponent(courseId)}/papers`} className="text-accent underline underline-offset-2">
-              Papers
+              Past papers
             </Link>{" "}
             page.
           </EmptyState>

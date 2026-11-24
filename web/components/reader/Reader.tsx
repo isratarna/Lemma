@@ -298,15 +298,14 @@ export function Reader({ id }: { id: string }) {
           <div className="flex min-w-0 flex-1 basis-full items-center gap-3 md:basis-auto">
             {meta.data ? (
               <Link
-                href={`/courses/${encodeURIComponent(meta.data.course_id)}`}
-                className="shrink-0 text-sm text-fg-muted hover:text-fg"
-                aria-label="Back to course"
+                href={`/courses/${encodeURIComponent(meta.data.course_id)}${meta.data.kind === "explanation" ? "/explain" : ""}`}
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-sm text-fg-muted hover:bg-surface-muted hover:text-fg"
               >
-                ←
+                <span aria-hidden>←</span> {meta.data.kind === "explanation" ? "Explanations" : "Files"}
               </Link>
             ) : (
-              <Link href="/" className="shrink-0 text-sm text-fg-muted hover:text-fg" aria-label="Back to courses">
-                ←
+              <Link href="/" className="shrink-0 rounded-md px-1.5 py-0.5 text-sm text-fg-muted hover:bg-surface-muted hover:text-fg">
+                <span aria-hidden>←</span> Courses
               </Link>
             )}
             <h1 className="min-w-0 truncate text-sm font-medium" title={meta.data?.filename}>

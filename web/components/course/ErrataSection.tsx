@@ -25,15 +25,15 @@ export function ErrataSection() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Errata"
-        description="Worked examples on the slides whose numbers don't come out when re-computed in code. Check each one against the slide before you rely on it, or send the list to your lecturer."
+        title="Slide mistakes"
+        description="Lemma redoes the maths in your slides' worked examples. If a slide's answer doesn't add up, it's listed here so you don't learn a wrong number. Check it yourself, or send the list to your lecturer."
         actions={<CopyMarkdown courseId={courseId} disabled={total === 0} />}
       />
 
       {!access.readOnly && decks.length > 0 && (
         <section aria-labelledby="check-heading" className="rounded-lg border border-line bg-surface px-4 py-3">
           <h3 id="check-heading" className="text-sm font-semibold">
-            Check slides for errors
+            Check your slides
           </h3>
           <ul className="mt-2 space-y-2">
             {decks.map((d) => (
@@ -43,20 +43,20 @@ export function ErrataSection() {
           {errata.data && (
             <p className="mt-2 text-xs text-fg-muted">
               {errata.data.slides_checked} {errata.data.slides_checked === 1 ? "slide has" : "slides have"} been
-              checked so far. Slides with no numbers are skipped.
+              checked so far. Slides without numbers are skipped.
             </p>
           )}
         </section>
       )}
 
       {errata.error && !errata.data ? (
-        <ErrorMessage onRetry={errata.reload}>{errorMessage(errata.error, "Couldn't load the errata.")}</ErrorMessage>
+        <ErrorMessage onRetry={errata.reload}>{errorMessage(errata.error, "Couldn't load the slide mistakes.")}</ErrorMessage>
       ) : !errata.data ? (
-        <Spinner label="Loading errata" />
+        <Spinner label="Loading slide mistakes" />
       ) : total === 0 ? (
         <EmptyState title={errata.data.slides_checked > 0 ? "No errors found" : "Nothing checked yet"}>
           {errata.data.slides_checked > 0
-            ? `Every worked example that could be re-computed (${errata.data.slides_checked} slides checked) agreed with the slide.`
+            ? `Every worked example that could be redone (${errata.data.slides_checked} slides checked) matched the slide.`
             : access.readOnly
               ? "No one has checked these slides yet."
               : "Choose “Check slides” above to re-compute the worked examples."}
@@ -207,7 +207,7 @@ function CopyMarkdown({ courseId, disabled }: { courseId: string; disabled: bool
   return (
     <div className="flex flex-col items-end gap-2">
       <Button onClick={() => void copy()} disabled={disabled || state === "busy"}>
-        {state === "busy" ? "Preparing…" : "Copy as Markdown"}
+        {state === "busy" ? "Preparing…" : "Copy the list"}
       </Button>
       <p role="status" aria-live="polite" className="text-xs text-fg-muted empty:hidden">
         {state === "copied" && "Copied. Paste it into an email to your lecturer."}

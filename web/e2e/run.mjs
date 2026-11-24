@@ -5,7 +5,7 @@
 //   2. wait for processing, open Topics, generate Study notes
 //   3. open Coverage and check the headline and the slide grid
 //   4. click a citation and land on the right slide (scrolled to and highlighted)
-//   5. search, and open a result
+//   5. search (the pop-up in the course header), and open a result
 //   6. upload two past papers: questions, topic chips, answers with verifier badges, metadata edit
 //   7. trends, errata, a quiz (answer, grade, summary), a review card, the exam plan
 //   8. the note checker in the reader (skipped when the API has no such endpoints)
@@ -205,14 +205,19 @@ async function main() {
     await step("topics list slides as deep links", async () => {
       await nav(page, "Topics").click();
       await page.waitForURL(/\/topics$/);
-      const topic = page.locator("[data-topic]").first();
+      // Topics open by chapter: one folder per slide deck.
+      const chapter = page.locator("[data-chapter]").first();
       try {
-        await topic.waitFor({ timeout: T(30000) });
+        await chapter.waitFor({ timeout: T(30000) });
       } catch {
         log("no topics yet; rebuilding");
         await page.getByRole("button", { name: "Rebuild topics" }).click();
-        await topic.waitFor({ timeout: T(90000) });
+        await chapter.waitFor({ timeout: T(90000) });
       }
+      await shot(page, "02-topic-chapters");
+      await chapter.click();
+      await page.waitForURL(/\/topics\?chapter=/);
+      await page.locator("[data-topic]").first().waitFor({ timeout: T(15000) });
       const topics = await page.locator("[data-topic]").count();
       const chips = page.locator("[data-topic] a[data-citation]");
       const href = await chips.first().getAttribute("href");
@@ -225,22 +230,26 @@ async function main() {
       await nav(page, "Study notes").click();
       await page.waitForURL(/\/notes$/);
       await page.getByRole("button", { name: /Generate study notes|Regenerate notes/ }).click();
-      await page.locator("[data-section] a[data-citation]").first().waitFor({ timeout: T(120000) });
+      // Notes open by chapter too; the coverage line sits above the folders.
+      await page.locator("[data-chapter]").first().waitFor({ timeout: T(120000) });
+      const summary = await page.getByText(/\d+ of \d+ slides? covered/).first().innerText();
+      await page.locator("[data-chapter]").first().click();
+      await page.locator("[data-section] a[data-citation]").first().waitFor({ timeout: T(15000) });
       const sections = await page.locator("[data-section]").count();
       const citations = await page.locator("[data-section] a[data-citation]").count();
       assert(citations > 0, "no citations in the notes");
-      const summary = await page.getByText(/\d+ of \d+ slides? cited/).first().innerText();
       await shot(page, "03-study-notes");
       return `${sections} sections, ${citations} citations; ${summary}`;
     });
 
     await step("coverage headline and slide grid", async () => {
-      await nav(page, "Coverage").click();
+      await nav(page, "Study notes").click();
+      await page.getByRole("link", { name: "Check every slide" }).click();
       await page.waitForURL(/\/coverage$/);
       const headline = page.getByTestId("coverage-headline");
       await headline.waitFor({ timeout: T(15000) });
       const text = (await headline.innerText()).trim();
-      const m = /^(\d+) of (\d+) slides? cited \((\d+(?:\.\d)?)%\)$/.exec(text);
+      const m = /^(\d+) of (\d+) slides? covered \((\d+(?:\.\d)?)%\)$/.exec(text);
       assert(m, `headline format: ${text}`);
       assert(Number(m[2]) === SLIDE_COUNT, `expected ${SLIDE_COUNT} slides with text, headline says ${m[2]}`);
       const cells = page.locator("a[data-status][data-slide]");
@@ -248,7 +257,7 @@ async function main() {
       const count = await cells.count();
       assert(count === SLIDE_COUNT, `expected ${SLIDE_COUNT} grid cells, found ${count}`);
       const label = await cells.first().getAttribute("aria-label");
-      assert(/^Slide 1\b.*\. (Cited|Backfilled|Skipped|No text|Missing)/.test(label ?? ""), `cell label: ${label}`);
+      assert(/^Slide 1\b.*\. (In the notes|Left out on purpose|No text|Missed)/.test(label ?? ""), `cell label: ${label}`);
       await shot(page, "04-coverage");
       return `${text}; first cell: "${label}"`;
     });
@@ -256,6 +265,7 @@ async function main() {
     await step("a citation opens the right slide, scrolled to and highlighted", async () => {
       await nav(page, "Study notes").click();
       await page.waitForURL(/\/notes$/);
+      await page.locator("[data-chapter]").first().click();
       const chips = page.locator("[data-section] a[data-citation]");
       await chips.first().waitFor({ timeout: T(15000) });
       // Prefer a slide on the 2x2 handout page, which exercises region scrolling.
@@ -285,11 +295,12 @@ async function main() {
     });
 
     await step("search finds slides and links to them", async () => {
-      await page.goto(`${courseUrl}/search`);
-      await page.getByLabel("Search this course").fill("Bayes rule");
+      // Search is a pop-up opened from the icon in the course header.
+      await page.goto(courseUrl);
+      await page.getByTestId("open-search").click();
+      await page.getByRole("dialog").getByRole("searchbox").fill("Bayes rule");
       const results = page.getByTestId("search-results").locator("li");
       await results.first().waitFor({ timeout: T(15000) });
-      await page.waitForURL(/\?q=Bayes(\+|%20)rule/, { timeout: T(5000) });
       const first = results.first();
       const text = (await first.innerText()).replace(/\s+/g, " ");
       const href = await first.locator("a").getAttribute("href");
@@ -326,7 +337,7 @@ async function main() {
     });
 
     await step("past papers: questions, topics, metadata", async () => {
-      await nav(page, "Papers").click();
+      await nav(page, "Past papers").click();
       await page.waitForURL(/\/papers$/);
       const questions = page.locator("[data-question]");
       await questions.first().waitFor({ timeout: T(60000) });
@@ -374,7 +385,7 @@ async function main() {
     });
 
     await step("trends: chart, likely next, backtest caption", async () => {
-      await nav(page, "Trends").click();
+      await nav(page, "Exam trends").click();
       await page.waitForURL(/\/trends$/);
       await page.getByTestId("marks-chart").waitFor({ timeout: T(30000) });
       const rows = await page.getByTestId("marks-chart").locator("li").count();
@@ -389,7 +400,7 @@ async function main() {
     });
 
     await step("errata: check slides, then the empty or filled list", async () => {
-      await nav(page, "Errata").click();
+      await nav(page, "Slide mistakes").click();
       await page.waitForURL(/\/errata$/);
       const check = page.getByRole("button", { name: "Check slides" }).first();
       await check.waitFor({ timeout: T(15000) });
@@ -397,16 +408,16 @@ async function main() {
       await page.getByRole("button", { name: "Check slides" }).first().waitFor({ timeout: T(60000) });
       await page.getByText(/No errors found|Nothing checked yet|possible errors?/).first().waitFor({ timeout: T(30000) });
       const issues = await page.locator("[data-issue]").count();
-      const copy = page.getByRole("button", { name: "Copy as Markdown" });
+      const copy = page.getByRole("button", { name: "Copy the list" });
       assert((await copy.isDisabled()) === (issues === 0), "Copy as Markdown should be enabled exactly when there are issues");
       await shot(page, "18-errata");
-      return issues ? `${issues} issues` : "no issues found (placeholder AI), Copy as Markdown correctly disabled";
+      return issues ? `${issues} issues` : "no issues found (placeholder AI), Copy the list correctly disabled";
     });
 
     await step("practice: build a quiz, answer, see the grade and a summary", async () => {
-      await nav(page, "Practice").click();
+      await nav(page, "Quiz").click();
       await page.waitForURL(/\/practice$/);
-      await page.getByLabel("Questions", { exact: true }).fill("3");
+      await page.getByLabel("How many questions?", { exact: true }).fill("3");
       await page.getByRole("button", { name: "Start quiz" }).click();
       await page.waitForURL(/\?quiz=/, { timeout: T(15000) });
       const q = page.getByTestId("quiz-question");
@@ -436,7 +447,7 @@ async function main() {
     });
 
     await step("reviews: due count and a keyboard-graded card", async () => {
-      await nav(page, "Reviews").click();
+      await nav(page, "Review mistakes").click();
       await page.waitForURL(/\/reviews$/);
       const count = page.getByTestId("due-count");
       await count.waitFor({ timeout: T(15000) });
@@ -457,7 +468,7 @@ async function main() {
     });
 
     await step("plan: set an exam date, day-by-day plan, triage, mastery", async () => {
-      await nav(page, "Plan").click();
+      await nav(page, "Study plan").click();
       await page.waitForURL(/\/plan$/);
       const form = page.getByRole("form", { name: "Exam settings" });
       await form.getByLabel("Exam date").waitFor({ timeout: T(15000) });
@@ -474,10 +485,10 @@ async function main() {
       assert(/\d+% → \d+%/.test(score), `score change: ${score}`);
       await shot(page, "24-plan");
 
-      await page.getByRole("tab", { name: "Triage" }).click();
+      await page.getByRole("tab", { name: "Short on time" }).click();
       await page.getByTestId("cutoff").waitFor({ timeout: T(15000) });
       await shot(page, "25-triage");
-      await page.getByRole("tab", { name: "Mastery" }).click();
+      await page.getByRole("tab", { name: "My progress" }).click();
       await page.getByTestId("mastery").waitFor({ timeout: T(15000) });
       const bars = await page.getByTestId("mastery").locator("[role=img]").count();
       assert(bars >= 2, "mastery shows fewer than two topics");
@@ -569,6 +580,7 @@ async function main() {
       await page.getByTestId("coverage-headline").waitFor({ timeout: T(15000) });
       await shot(page, "07-coverage-dark");
       await page.goto(`${courseUrl}/notes`);
+      await page.locator("[data-chapter]").first().click();
       await page.locator("[data-section]").first().waitFor({ timeout: T(15000) });
       await shot(page, "08-notes-dark");
       await page.goto(`${courseUrl}/trends`);
@@ -594,10 +606,9 @@ async function main() {
       const overflow = [];
       for (const [slug, name, ready] of [
         ["", "09-phone-documents", "li[data-document]"],
-        ["/topics", "10-phone-topics", "[data-topic]"],
-        ["/notes", "11-phone-notes", "[data-section]"],
+        ["/topics", "10-phone-topics", "[data-chapter]"],
+        ["/notes", "11-phone-notes", "[data-chapter]"],
         ["/coverage", "12-phone-coverage", "a[data-status]"],
-        ["/search?q=variance", "13-phone-search", "[data-testid=search-results] li"],
         ["/papers", "31-phone-papers", "[data-question]"],
         ["/trends", "32-phone-trends", "[data-testid=marks-chart] li"],
         ["/errata", "33-phone-errata", "h2:visible"],
@@ -613,6 +624,7 @@ async function main() {
       }
       const chip = p.locator('a[href*="?slide="]').first();
       await p.goto(`${courseUrl}/notes`);
+      await p.locator("[data-chapter]").first().click();
       await chip.waitFor({ timeout: T(15000) });
       await chip.click();
       await p.waitForURL(/\/documents\/.+\?slide=\d+/);

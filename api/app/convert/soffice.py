@@ -51,7 +51,14 @@ class SofficeConverter:
         return cls(settings.soffice_binary)
 
     def executable(self) -> str | None:
-        return shutil.which(self.binary)
+        found = shutil.which(self.binary)
+        if found is not None or self.binary not in ("soffice", "libreoffice"):
+            return found
+        # The Windows and macOS installers don't put soffice on PATH: look where they put it.
+        for candidate in _default_locations():
+            if candidate.is_file():
+                return str(candidate)
+        return None
 
     def convert_to_pdf(self, source: Path, out_dir: Path, *, timeout: float) -> Path:
         exe = self.executable()
@@ -85,6 +92,16 @@ class SofficeConverter:
                 + (f": {tail}" if tail else "")
             )
         return out
+
+
+def _default_locations() -> list[Path]:
+    if sys.platform == "win32":
+        roots = [os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")]
+        roots += [r"C:\Program Files", r"C:\Program Files (x86)"]
+        return [Path(r) / "LibreOffice" / "program" / "soffice.exe" for r in roots if r]
+    if sys.platform == "darwin":
+        return [Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")]
+    return []
 
 
 def _run(cmd: list[str], *, env: dict[str, str], cwd: str, timeout: float) -> tuple[int, str]:

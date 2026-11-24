@@ -4,7 +4,7 @@ import { errorMessage } from "@/lib/api";
 import { formatCount, formatSeconds, formatUsd, jobKindLabel, purposeLabel } from "@/lib/format";
 import { useWorkspace } from "./CourseWorkspace";
 
-/** Compact AI cost / token / processing-time summary for the course. */
+/** AI cost / token / processing-time summary for the course, collapsed by default (most students never need it). */
 export function UsagePanel({ className = "" }: { className?: string }) {
   const { usage } = useWorkspace();
   const data = usage.data;
@@ -12,9 +12,14 @@ export function UsagePanel({ className = "" }: { className?: string }) {
   const tokens = data ? data.total.input_tokens + data.total.output_tokens : 0;
 
   return (
-    <section aria-label="AI usage" className={`text-sm ${className}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">AI usage</h2>
+    <details aria-label="AI usage" className={`group/usage text-sm ${className}`}>
+      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-2 rounded px-3 py-1 text-xs text-fg-muted hover:bg-surface-muted hover:text-fg">
+        <span>
+          <span aria-hidden className="mr-1 inline-block transition-transform group-open/usage:rotate-90">▸</span>
+          AI usage{data ? ` · ${formatUsd(data.total.cost_usd)}` : ""}
+        </span>
+      </summary>
+      <div className="mt-1 flex justify-end">
         <button
           type="button"
           onClick={usage.reload}
@@ -107,6 +112,6 @@ export function UsagePanel({ className = "" }: { className?: string }) {
           )}
         </div>
       )}
-    </section>
+    </details>
   );
 }

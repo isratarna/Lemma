@@ -57,7 +57,7 @@ def test_high_weight_low_mastery_first() -> None:
     first = learn_blocks(p)[0]
     assert first.topic_id == "eigen"
     assert first.date == TODAY
-    assert "worth ~30% of marks, mastery 20%" in first.reason.lower()
+    assert "worth about 30% of the exam. you know about 20% of it now" in first.reason.lower()
     # det is nearly mastered and cheap: it should come after the weak, heavy topics.
     order = list(dict.fromkeys(b.topic_id for b in learn_blocks(p)))
     assert order.index("det") > order.index("lu")
@@ -86,7 +86,7 @@ def test_prerequisite_inherits_dependant_value() -> None:
     first = learn_blocks(p)[0]
     assert first.topic_id == "base"
     assert first.unlocks == "big"
-    assert first.reason.startswith("Prerequisite for big")
+    assert first.reason.startswith("Learn this before big")
     assert p.projected_mastery["big"] > 0.5
 
 
@@ -106,7 +106,7 @@ def test_includes_reviews() -> None:
     assert reviews[0].review_cards == 10  # overdue cards roll into today
     assert reviews[0].topic == "review"
     assert reviews[0].topic_id is None
-    assert "10 spaced-repetition cards due" in reviews[0].reason
+    assert "10 mistake cards to go over again" in reviews[0].reason
     assert {b.date for b in reviews} == {TODAY, TODAY + timedelta(days=2)}
     assert sum(b.review_cards for b in reviews) == 20
     assert p.unscheduled_reviews == 0
@@ -136,7 +136,7 @@ def test_interleaving_and_spacing() -> None:
     revisits = [b for b in p.blocks if b.kind == BlockKind.REVISIT]
     assert any(b.topic_id == "eigen" and b.date == TODAY + timedelta(days=1) for b in revisits)
     assert any(b.topic_id == "eigen" and b.date == TODAY + timedelta(days=3) for b in revisits)
-    assert all("Spaced recap" in b.reason for b in revisits)
+    assert all("Quick recap" in b.reason for b in revisits)
 
 
 def test_last_day_is_light_review() -> None:
@@ -198,7 +198,7 @@ def test_score_improves_and_reasons_are_explainable() -> None:
     for block in p.blocks:
         assert block.reason
         if block.kind == BlockKind.LEARN:
-            assert "% of marks" in block.reason
+            assert "% of the exam" in block.reason
             assert block.mastery_after is not None
             assert block.mastery_before is not None
             assert block.mastery_after > block.mastery_before

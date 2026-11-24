@@ -16,7 +16,6 @@ import {
 import {
   BLOCK_KIND_LABEL,
   MASTERY_LABEL,
-  blockMastery,
   dayLabel,
   formatMinutes,
   gainLabel,
@@ -39,8 +38,8 @@ import { SectionHeader, useWorkspace } from "./CourseWorkspace";
 type Tab = "plan" | "triage" | "mastery";
 const TABS: { id: Tab; label: string }[] = [
   { id: "plan", label: "Day by day" },
-  { id: "triage", label: "Triage" },
-  { id: "mastery", label: "Mastery" },
+  { id: "triage", label: "Short on time" },
+  { id: "mastery", label: "My progress" },
 ];
 
 let zoneCache: string[] | null = null;
@@ -75,8 +74,8 @@ export function PlanSection() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Plan"
-        description="A day-by-day plan to your exam. It spends your time on the topics where it gains the most marks: heavily examined and not yet known."
+        title="Study plan"
+        description="Tell Lemma when your exam is and how long you can study each day. You get a plan for every day until then, starting with the topics that are asked most and that you know least."
       />
       {auth.status === "anonymous" && <Notice>Sign in to save an exam date and get a plan.</Notice>}
 
@@ -189,7 +188,7 @@ function ExamSettingsForm({
 
   return (
     <form onSubmit={save} aria-label="Exam settings" className="rounded-lg border border-line bg-surface p-4">
-      <h3 className="text-base font-semibold">Exam settings</h3>
+      <h3 className="text-base font-semibold">Your exam</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-[11rem_8rem_1fr_auto] sm:items-start">
         <div>
           <label htmlFor={`${id}-date`} className="mb-1 block text-sm font-medium">
@@ -274,18 +273,22 @@ function ExamSettingsForm({
 function PlanView({ data }: { data: StudyPlan }) {
   const { courseId } = useWorkspace();
   const plan = data.plan;
-  const topicHref = `/courses/${encodeURIComponent(courseId)}/papers`;
+  const topicHref = `/courses/${encodeURIComponent(courseId)}#add-files`;
 
   if (!plan) {
     return (
       <EmptyState title={data.exam.exam_date ? "No plan to show" : "Set an exam date"}>
-        {data.exam.exam_date ? "The exam date has passed, or there is nothing to plan." : "Add your exam date above to get a day-by-day plan."}
-        {data.notes.length > 0 && <span className="mt-2 block">{data.notes.join(" ")}</span>}
+        {data.exam.exam_date
+          ? "The exam date has passed, or there is nothing to plan."
+          : "Pick your exam date above and press Save to get a day-by-day plan."}
+        {data.exam.exam_date && data.notes.length > 0 && <span className="mt-2 block">{data.notes.join(" ")}</span>}
       </EmptyState>
     );
   }
   const change = scoreChange(plan.expected_score_before, plan.expected_score_after);
   const uncovered = uncoveredNames(plan, data.inputs);
+  // The "no past papers" note is already said in plain words above the list.
+  const notes = [...data.notes, ...plan.notes].filter((n) => !(data.papers_used === 0 && /no past papers/i.test(n)));
 
   return (
     <div className="space-y-5" data-testid="plan">
@@ -304,24 +307,24 @@ function PlanView({ data }: { data: StudyPlan }) {
         />
       </div>
       <p className="text-xs text-fg-muted">
-        The expected score is a rough estimate: the exam weight of each topic times how well you know it.{" "}
+        The expected score is a rough guess, from how much each topic is worth and how well you know it.{" "}
         {data.papers_used === 0 ? (
           <>
-            No past papers are mapped to topics yet, so every topic is weighted equally. Add papers on the{" "}
+            With no past papers yet, every topic counts the same.{" "}
             <Link href={topicHref} className="text-accent underline underline-offset-2">
-              Papers
+              Add past papers
             </Link>{" "}
-            page for a sharper plan.
+            for a sharper plan.
           </>
         ) : (
-          `Weights come from ${data.papers_used} past ${data.papers_used === 1 ? "paper" : "papers"}.`
+          `How much each topic is worth comes from ${data.papers_used} past ${data.papers_used === 1 ? "paper" : "papers"}.`
         )}
       </p>
 
-      {[...data.notes, ...plan.notes].length > 0 && (
+      {notes.length > 0 && (
         <Notice>
           <ul className="list-disc space-y-0.5 pl-5">
-            {[...data.notes, ...plan.notes].map((n, i) => (
+            {notes.map((n, i) => (
               <li key={i}>{n}</li>
             ))}
           </ul>
@@ -335,7 +338,7 @@ function PlanView({ data }: { data: StudyPlan }) {
         </Notice>
       )}
       {plan.unscheduled_reviews > 0 && (
-        <p className="text-sm text-fg-muted">{plan.unscheduled_reviews} review cards didn&apos;t fit in the plan.</p>
+        <p className="text-sm text-fg-muted">{plan.unscheduled_reviews} mistake cards didn&apos;t fit in the plan.</p>
       )}
 
       <ol className="space-y-3" aria-label="Plan days">
@@ -394,29 +397,16 @@ const KIND_TONE: Record<PlanBlock["kind"], "accent" | "neutral" | "success" | "w
 };
 
 function BlockRow({ block: b }: { block: PlanBlock }) {
-  const mastery = blockMastery(b.mastery_before, b.mastery_after);
-  const gain = gainLabel(b.expected_gain);
   return (
     <li className="px-4 py-3" data-kind={b.kind}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge tone={KIND_TONE[b.kind]}>{BLOCK_KIND_LABEL[b.kind]}</Badge>
         <span className="font-medium">
-          {b.topic_name ?? (b.review_cards > 0 ? `${b.review_cards} review ${b.review_cards === 1 ? "card" : "cards"}` : "Review")}
+          {b.topic_name ?? (b.review_cards > 0 ? `${b.review_cards} mistake ${b.review_cards === 1 ? "card" : "cards"}` : "Review")}
         </span>
         <span className="ml-auto text-sm text-fg-muted tabular-nums">{formatMinutes(b.minutes)}</span>
       </div>
       <p className="mt-1 text-sm text-fg-muted">{b.reason}</p>
-      {(mastery || gain) && (
-        <p className="mt-1 text-xs text-fg-muted tabular-nums">
-          {mastery && (
-            <>
-              Knowledge <span className="text-fg">{mastery}</span>
-            </>
-          )}
-          {mastery && gain && " · "}
-          {gain && <>Worth about {gain} on the exam</>}
-        </p>
-      )}
     </li>
   );
 }

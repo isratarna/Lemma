@@ -63,8 +63,8 @@ export function dayLabel(iso: string, todayIso: string): string {
 
 export const BLOCK_KIND_LABEL: Record<PlanBlockKind, string> = {
   learn: "Learn",
-  revisit: "Revisit",
-  review: "Review cards",
+  revisit: "Recap",
+  review: "Review mistakes",
   light_review: "Light review",
 };
 

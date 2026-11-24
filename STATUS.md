@@ -13,6 +13,7 @@ Everything runs locally and offline. With no API key, a built-in fake AI model s
 | Week 0: research and spec | Done |
 | Weeks 1–3: core app (upload, reader, margin pads, autosave, login) | Done |
 | Weeks 3–5: ingestion, notes with citations, coverage checker | Done |
+| Explain slides: easier-language explanation decks (PDF, HTML, PowerPoint), checked against the slides, shown side by side with note pads | Done (tested with the fake AI only) |
 | Weeks 5–7: past-paper intelligence and answer checker | Done |
 | Weeks 7–9: learner model, quizzes, review cards, study plan, triage | Done |
 | Weeks 9–10: AI note checker | Done |
@@ -58,6 +59,11 @@ FastAPI, SQLAlchemy and Alembic, on SQLite locally and Postgres in production.
   - Claude (Sonnet and Haiku), free or local OpenAI-compatible models tried in order, and an offline fake model.
   - Every call is logged with its tokens, cost and time, and repeat calls come from a cache.
 - **Study notes and coverage** (`app/notes`): every point cites its slide, and a report proves no slide was skipped.
+- **Slide explanations** (`app/explain`):
+  - the AI re-explains one slide file in easier language, grouped by topic, in the style the student picks (simple, detailed, exam-focused, beginner, or their own instructions);
+  - every explanation slide cites the slides it explains; coverage uses the study-notes checker, with a gap pass;
+  - accuracy: quoted formulas must appear on the cited slides (checked in code), and an AI review flags anything the slides don't support;
+  - output as PDF (always), HTML and PowerPoint; the PDF is stored as a document of kind `explanation`, so margin pads and the note checker work on it.
 - **Answer checker** (`app/verifier`):
   - re-computes numerical answers with code in a sandbox, and handles many answer formats;
   - flags numerical errors on slides;
@@ -78,10 +84,13 @@ FastAPI, SQLAlchemy and Alembic, on SQLite locally and Postgres in production.
 ### Frontend (`web/`)
 - **Reader:** lazy PDF pages with left and right margin pads (typed or ink, eraser, undo, zoom, autosave with offline retry), slide outlines, and `?slide=N` links.
 - **Note checker in the reader:** shown in a separate panel under each pad, never inside it.
-- **Course workspace:**
-  - **Material:** Documents (processing status and progress), Topics, Study notes (citation chips, KaTeX maths), Coverage, Search, AI usage.
-  - **Past papers:** Papers (questions, topic mapping, answers marked Verified / Disagrees / Unverifiable), Trends (charts, likely-next-exam ranking, backtest), Errata (copy as Markdown).
-  - **Study:** Practice quizzes, Reviews (keyboard grading), Plan (exam settings, daily plan, triage, mastery).
+- **Course workspace** (plain-language labels, each with a one-line hint in the sidebar):
+  - **Your course:** Files (your files listed first, grouped into lecture slides and past papers, each group with its own Add button; "What you can do next" shortcuts; a small upload box at the bottom, or a large one in an empty course).
+  - **Learn:** Explain slides (pick a file, a style and formats; downloads; a side-by-side view of each original slide and its explanation, each with its own typed or handwritten note pad), Topics and Study notes, both opened chapter by chapter (one folder per slide deck); "Check every slide" (coverage) is reached from Study notes; Slide mistakes (errata).
+  - **Exams:** Past papers (questions, topics, answers marked Verified / Disagrees / Unverifiable), Exam trends (charts, likely-next-exam ranking, backtest).
+  - **Practise:** Quiz (topics grouped by chapter; topic pages link straight to a quiz), Review mistakes (keyboard grading), Study plan (day by day, "Short on time", "My progress").
+  - **Search:** a pop-up from the icon next to the course title (or press `/`), not a separate page.
+  - AI usage is collapsed at the bottom of the sidebar.
 - **Accounts:** Supabase login page, account menu, and a demo-course banner with the MIT licence credit.
 - **Layout:** light and dark mode, and phone widths.
 

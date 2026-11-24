@@ -4,6 +4,7 @@ Order matters: ``app.papers.jobs`` wraps the ``ingest_document`` handler of
 ``app.ingest.jobs`` (to queue past-paper segmentation), so it comes after it.
 """
 
+import app.explain.jobs
 import app.ingest.jobs
 import app.notecheck.jobs
 import app.notes.jobs

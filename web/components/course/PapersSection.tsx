@@ -109,12 +109,13 @@ export function PapersSection() {
     <div className="space-y-6">
       <SectionHeader
         title="Past papers"
-        description="Each paper is split into questions, and each question is mapped to course topics. Reference answers are written from your slides, then re-computed in code where there is a number to check."
+        description="Every question from your old exams, with the topic it tests and a worked answer written from your slides. Answers with numbers are double-checked by recalculating them."
         actions={
-          !access.readOnly && (
+          !access.readOnly &&
+          (papers.data?.length ?? 0) > 0 && (
             <>
               <Button onClick={() => void mapRunner.start()} disabled={busy || allQuestions.length === 0}>
-                {mapRunner.active ? "Mapping…" : "Re-map topics"}
+                {mapRunner.active ? "Matching…" : "Re-match topics"}
               </Button>
               <Button
                 variant="primary"
@@ -146,8 +147,8 @@ export function PapersSection() {
         </label>
       )}
 
-      <JobProgress runner={mapRunner} label="Mapping questions to topics" readOnly={access.readOnly} />
-      <JobProgress runner={answerRunner} label="Writing reference answers" readOnly={access.readOnly} />
+      <JobProgress runner={mapRunner} label="Matching questions to topics" readOnly={access.readOnly} />
+      <JobProgress runner={answerRunner} label="Writing worked answers" readOnly={access.readOnly} />
 
       {loadError ? (
         <ErrorMessage onRetry={papers.reload}>{errorMessage(papers.error, "Couldn't load past papers.")}</ErrorMessage>
@@ -155,10 +156,10 @@ export function PapersSection() {
         <Spinner label="Loading past papers" />
       ) : papers.data.length === 0 ? (
         <EmptyState title="No past papers yet">
-          <Link href={`/courses/${encodeURIComponent(courseId)}`} className="text-accent underline underline-offset-2">
-            Upload a past paper
+          <Link href={`/courses/${encodeURIComponent(courseId)}#add-files`} className="text-accent underline underline-offset-2">
+            Add an old exam paper
           </Link>{" "}
-          to see its questions here.
+          on the Files page. Its questions will show up here, each with the topic it tests and a worked answer.
         </EmptyState>
       ) : (
         <>
