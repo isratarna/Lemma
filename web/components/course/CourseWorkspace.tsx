@@ -11,6 +11,7 @@ import { demoCourseIds, useMe } from "@/lib/me";
 import { isTerminalDocumentStatus, pollWithBackoff, progressChanged } from "@/lib/poll";
 import { useResource } from "@/lib/useResource";
 import { ErrorMessage } from "@/components/ui";
+import { DemoAttribution } from "./DemoAttribution";
 import { DemoBanner } from "./DemoBanner";
 import { UsagePanel } from "./UsagePanel";
 
@@ -45,12 +46,33 @@ export function useWorkspace(): Workspace {
   return ws;
 }
 
-const SECTIONS = [
-  { slug: "", label: "Documents" },
-  { slug: "topics", label: "Topics" },
-  { slug: "notes", label: "Study notes" },
-  { slug: "coverage", label: "Coverage" },
-  { slug: "search", label: "Search" },
+const SECTION_GROUPS = [
+  {
+    label: "Material",
+    items: [
+      { slug: "", label: "Documents" },
+      { slug: "topics", label: "Topics" },
+      { slug: "notes", label: "Study notes" },
+      { slug: "coverage", label: "Coverage" },
+      { slug: "search", label: "Search" },
+    ],
+  },
+  {
+    label: "Past papers",
+    items: [
+      { slug: "papers", label: "Papers" },
+      { slug: "trends", label: "Trends" },
+      { slug: "errata", label: "Errata" },
+    ],
+  },
+  {
+    label: "Study",
+    items: [
+      { slug: "practice", label: "Practice" },
+      { slug: "reviews", label: "Reviews" },
+      { slug: "plan", label: "Plan" },
+    ],
+  },
 ] as const;
 
 export function CourseWorkspace({ id, children }: { id: string; children: ReactNode }) {
@@ -163,8 +185,9 @@ export function CourseWorkspace({ id, children }: { id: string; children: ReactN
           {course.data ? course.data.title : <span className="text-fg-muted">Loading…</span>}
         </h1>
         {access.demo && (
-          <div className="mt-4">
+          <div className="mt-4 space-y-2">
             <DemoBanner />
+            <DemoAttribution course={course.data} />
           </div>
         )}
         <div className="mt-6 md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
@@ -186,28 +209,35 @@ function SectionNav({ courseId }: { courseId: string }) {
   const pathname = usePathname();
   const base = `/courses/${encodeURIComponent(courseId)}`;
   return (
-    <nav aria-label="Course sections">
-      <ul className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
-        {SECTIONS.map((s) => {
-          const href = s.slug ? `${base}/${s.slug}` : base;
-          const current = s.slug ? pathname.startsWith(href) : pathname === base || pathname === `${base}/`;
-          return (
-            <li key={s.slug} className="shrink-0">
-              <Link
-                href={href}
-                aria-current={current ? "page" : undefined}
-                className={`block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
-                  current
-                    ? "bg-accent-soft font-medium text-fg"
-                    : "text-fg-muted hover:bg-surface-muted hover:text-fg"
-                }`}
-              >
-                {s.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label="Course sections" className="space-y-3 md:space-y-5">
+      {SECTION_GROUPS.map((group) => (
+        <div key={group.label} className="md:block">
+          <p className="hidden px-3 pb-1 text-[11px] font-semibold tracking-wide text-fg-muted uppercase md:block">
+            {group.label}
+          </p>
+          <ul aria-label={group.label} className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
+            {group.items.map((s) => {
+              const href = s.slug ? `${base}/${s.slug}` : base;
+              const current = s.slug ? pathname.startsWith(href) : pathname === base || pathname === `${base}/`;
+              return (
+                <li key={s.slug} className="shrink-0">
+                  <Link
+                    href={href}
+                    aria-current={current ? "page" : undefined}
+                    className={`block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                      current
+                        ? "bg-accent-soft font-medium text-fg"
+                        : "text-fg-muted hover:bg-surface-muted hover:text-fg"
+                    }`}
+                  >
+                    {s.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

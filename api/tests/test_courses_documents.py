@@ -31,7 +31,7 @@ def test_course_crud(client: TestClient) -> None:
     res = client.post("/courses", json={"title": "  Linear Algebra  "})
     assert res.status_code == 201
     course = res.json()
-    assert set(course) == {"id", "title", "created_at"}
+    assert set(course) == {"id", "title", "description", "created_at"}
     assert course["title"] == "Linear Algebra"
     uuid.UUID(course["id"])
     assert datetime.fromisoformat(course["created_at"]).tzinfo is not None

@@ -2,9 +2,13 @@
 
 import { memo, useId, useRef, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { NoteFeedback } from "@/lib/api";
+import type { SlideIndex } from "@/lib/citations";
+import { padKey } from "@/lib/feedback";
 import type { EffectiveTheme } from "@/lib/theme";
 import { useNearViewport } from "@/lib/hooks";
 import type { PageSlides } from "@/lib/slides";
+import { FeedbackPanel } from "./FeedbackPanel";
 import { MarginPad, PAD_HEADER_HEIGHT } from "./MarginPad";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import type { InkSettings } from "./ink";
@@ -36,7 +40,15 @@ interface Props {
   slides?: PageSlides;
   /** Slide number to highlight briefly (a deep link landed here), with a token to replay it. */
   flash?: { number: number; token: number } | null;
+  /** Note-checker feedback by pad (`page:side`). Shown beside the pads, never inside them. */
+  feedback?: Map<string, NoteFeedback[]>;
+  slideIndex?: SlideIndex;
+  canDismissFeedback?: boolean;
+  onDismissFeedback?: (id: string, dismissed: boolean) => void;
 }
+
+const EMPTY_INDEX: SlideIndex = { byId: new Map(), deckCount: 0 };
+const noop = () => undefined;
 
 function PageRowImpl(props: Props) {
   const { doc, pageNumber, pageSize, pageWidth, layout, drawerOpen, onToggleDrawer } = props;
@@ -63,6 +75,25 @@ function PageRowImpl(props: Props) {
     </div>
   );
 
+  const emptyIndex = EMPTY_INDEX;
+  const feedbackFor = (side: (typeof SIDES)[number]) => props.feedback?.get(padKey(pageNumber, side)) ?? [];
+  const noteCount = SIDES.reduce((n, side) => n + feedbackFor(side).filter((f) => f.status !== "ok").length, 0);
+
+  // The checker's panel goes under its pad, in the same column but outside the pad box.
+  const padColumn = (side: (typeof SIDES)[number], width: number, height: number) => (
+    <div key={side} className="flex flex-col" style={{ width }}>
+      {pad(side, width, height)}
+      <FeedbackPanel
+        page={pageNumber}
+        side={side}
+        items={feedbackFor(side)}
+        slideIndex={props.slideIndex ?? emptyIndex}
+        canDismiss={Boolean(props.canDismissFeedback)}
+        onDismiss={props.onDismissFeedback ?? noop}
+      />
+    </div>
+  );
+
   const pad = (side: (typeof SIDES)[number], width: number, height: number) =>
     near ? (
       <MarginPad
@@ -85,6 +116,12 @@ function PageRowImpl(props: Props) {
       Page {pageNumber}
       {slides?.label && <span> · {slides.label}</span>}
       {hasNotes && <span className="sr-only"> (has notes)</span>}
+      {noteCount > 0 && (
+        <span className="text-accent">
+          {" "}
+          · {noteCount} checker {noteCount === 1 ? "note" : "notes"}
+        </span>
+      )}
     </span>
   );
 
@@ -96,14 +133,14 @@ function PageRowImpl(props: Props) {
         className="mx-auto flex w-max items-start"
         style={{ gap: PAD_GAP }}
       >
-        {pad("left", widePadWidth, pageHeight)}
+        {padColumn("left", widePadWidth, pageHeight)}
         <div className="flex flex-col">
           <div className="flex items-end justify-center pb-1.5" style={{ height: PAD_HEADER_HEIGHT }}>
             {pageLabel}
           </div>
           {page}
         </div>
-        {pad("right", widePadWidth, pageHeight)}
+        {padColumn("right", widePadWidth, pageHeight)}
       </div>
     );
   }
@@ -134,8 +171,8 @@ function PageRowImpl(props: Props) {
       <div id={drawerId} hidden={!drawerOpen}>
         {drawerOpen && (
           <div className="mt-2 flex" style={{ gap: PAD_GAP, width: pageWidth }}>
-            {pad("left", drawerPadWidth, drawerPadHeight)}
-            {pad("right", drawerPadWidth, drawerPadHeight)}
+            {padColumn("left", drawerPadWidth, drawerPadHeight)}
+            {padColumn("right", drawerPadWidth, drawerPadHeight)}
           </div>
         )}
       </div>

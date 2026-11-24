@@ -104,6 +104,8 @@ export interface NotesAutosave {
   store: NotesStore;
   update: (page: number, side: Side, note: MarginNoteInput) => void;
   retryNow: () => void;
+  /** Send pending edits now (resolves when the queue is idle). */
+  flush: () => Promise<void>;
 }
 
 /**
@@ -173,6 +175,7 @@ export function useNotesAutosave(documentId: string): {
         queue.schedule(noteKey(page, side), note);
       },
       retryNow: () => queue.retryNow(),
+      flush: () => queue.flush(),
     }),
     [store, queue],
   );

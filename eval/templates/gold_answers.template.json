@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "answers": [
+    {
+      "id": "g1",
+      "paper": "final_2019.pdf",
+      "label": "1(a)",
+      "gold": "0.375",
+      "note": "from the official solutions, p. 2"
+    },
+    {
+      "id": "g2",
+      "question": "A fair die is rolled twice. What is the probability that the sum is 7?",
+      "gold": "1/6",
+      "marks": 3
+    },
+    {
+      "id": "g3",
+      "paper": "quiz1_2020.pdf",
+      "label": "2",
+      "gold": "(a) 0.3 (b) 0.7"
+    },
+    {
+      "id": "g4",
+      "question_id": "an id from GET /courses/{id}/questions",
+      "gold": "x = 2 or x = 3"
+    }
+  ]
+}

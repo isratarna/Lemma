@@ -68,3 +68,34 @@ export async function buildDeck() {
 
   return Buffer.from(await pdf.save());
 }
+
+/**
+ * A short typed past paper: `year` and `kind` are in the cover text and the filename so the
+ * backend can guess them. Questions use plain "1." / "(a)" numbering with [n marks].
+ */
+export const PAPER_QUESTIONS = 4; // leaf questions: 1, 2(a), 2(b), 3
+
+export async function buildPaper({ year, kind }) {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const page = pdf.addPage([612, 792]);
+  const lines = [
+    [`Probability ${kind} exam ${year}`, bold, 16],
+    ["Answer all questions.", font, 11],
+    ["", font, 11],
+    ["1. [5 marks] A fair die is rolled twice. What is the probability that the sum is 7?", font, 11],
+    ["", font, 11],
+    ["2. Let A and B be events with P(A and B) = 0.2 and P(B) = 0.5.", font, 11],
+    ["(a) [3 marks] State Bayes rule for P(A|B).", font, 11],
+    ["(b) [4 marks] Compute P(A|B).", font, 11],
+    ["", font, 11],
+    ["3. [6 marks] A Bernoulli trial has success probability p = 0.3. Find E[X] and Var(X).", font, 11],
+  ];
+  let y = 740;
+  for (const [text, f, size] of lines) {
+    if (text) page.drawText(text, { x: 50, y, size, font: f });
+    y -= size + 12;
+  }
+  return Buffer.from(await pdf.save());
+}

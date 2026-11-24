@@ -41,15 +41,22 @@ class ScriptedLLM(FakeLLM):
                 system=system, prompt=prompt, schema=schema, tier=tier, max_tokens=max_tokens
             )
         self.calls.append(
-            {"method": "generate_json", "system": system, "prompt": prompt, "tier": tier,
-             "schema": schema}
+            {
+                "method": "generate_json",
+                "system": system,
+                "prompt": prompt,
+                "tier": tier,
+                "schema": schema,
+            }
         )
         out = fn(system, prompt_text(prompt))
         obj = out if isinstance(out, BaseModel) else schema.model_validate(out)
         return obj, Usage(model=self.model_for(tier), provider="fake", input_tokens=10)
 
     def schema_calls(self, name: str) -> list[dict[str, Any]]:
-        return [c for c in self.calls if c.get("schema") is not None and c["schema"].__name__ == name]
+        return [
+            c for c in self.calls if c.get("schema") is not None and c["schema"].__name__ == name
+        ]
 
 
 class JsonSandbox:
@@ -128,7 +135,9 @@ def set_topics(client: TestClient, course_id: str) -> dict[str, str]:
         }
         ids: dict[str, str] = {}
         for order, (name, (_words, titles)) in enumerate(TOPICS.items()):
-            topic = Topic(course_id=cid, name=name, description=f"About {name.lower()}.", order=order)
+            topic = Topic(
+                course_id=cid, name=name, description=f"About {name.lower()}.", order=order
+            )
             session.add(topic)
             session.flush()
             for title in titles:

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "paper": "final_2019.pdf",
+      "label": "1(a)",
+      "topics": ["Conditional probability"]
+    },
+    {
+      "paper": "final_2019.pdf",
+      "label": "3(b)(ii)",
+      "topics": ["Markov chains", "Counting"]
+    },
+    {
+      "question_id": "paste-an-id-from-GET-/courses/{id}/labels-instead-of-paper-and-label",
+      "topics": ["Poisson processes"]
+    }
+  ]
+}

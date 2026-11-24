@@ -26,11 +26,27 @@ class ORMModel(BaseModel):
 
 class CourseCreate(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] | None
+    ) = None
+
+
+class CourseUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] | None
+    ) = None
 
 
 class Course(ORMModel):
     id: uuid.UUID
     title: str
+    description: str | None = None
     created_at: datetime
 
 
@@ -860,3 +876,80 @@ class Mastery(BaseModel):
     mastered_topics: int
     papers_used: int
     topics: list[TopicMastery]
+
+
+# -- AI note checker (app.notecheck) -----------------------------------------------------
+
+FeedbackStatus = Literal["ok", "issue", "uncertain"]
+FeedbackSeverity = Literal["error", "warning", "info"]
+
+
+class NoteCheckRequest(BaseModel):
+    """Which pads to check. ``null`` (or an empty body) means every non-empty pad."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pages: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=2000)] | None = None
+    sides: Annotated[list[Side], Field(max_length=2)] | None = None
+
+
+class NoteFeedback(ORMModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    page: int
+    side: Side
+    status: FeedbackStatus
+    severity: FeedbackSeverity
+    # Exact excerpt of the student's typed note, or "[ink]".
+    quote: str
+    message: str
+    suggestion: str
+    slide_ids: list[str]
+    confidence: float
+    # The note was edited after this feedback was produced.
+    stale: bool
+    dismissed: bool
+    created_at: datetime
+
+
+class NoteFeedbackUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dismissed: bool
+
+
+class DocumentFeedbackCount(BaseModel):
+    document_id: uuid.UUID
+    issues: int
+    warnings: int
+
+
+class NoteFeedbackSummary(BaseModel):
+    # Pads that have been checked at least once.
+    checked_pads: int
+    # Live (not dismissed, not stale) findings that are not "ok", by severity.
+    issues: int
+    warnings: int
+    # Non-dismissed findings whose note changed after the check.
+    stale: int
+    by_document: list[DocumentFeedbackCount]
+
+
+class VerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+    ]
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    context: Annotated[str, StringConstraints(max_length=20000)] | None = None
+    independent_check: bool = False
+
+
+class VerifyResult(BaseModel):
+    verdict: Literal["agrees", "disagrees", "unverifiable"]
+    reason: str | None = None
+    computed: str | None = None
+    corrected_answer: str | None = None
+    solutions_agree: bool | None = None
+    duration_ms: int | None = None

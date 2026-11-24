@@ -9,17 +9,22 @@ import { FORBIDDEN_MESSAGE, api, errorMessage, isApiError, type Course, type Doc
 import { useAuth } from "@/lib/auth-state";
 import { parseSlideParam, slidesByPage } from "@/lib/citations";
 import { useElementWidth } from "@/lib/hooks";
+import { checkScope } from "@/lib/feedback";
 import { demoCourseIds, useMe } from "@/lib/me";
 import { openPdf } from "@/lib/pdf";
 import { findSlideByNumber, pageSlides, regionScrollTop, type PageSlides } from "@/lib/slides";
 import { useEffectiveTheme } from "@/lib/theme";
+import { useJob } from "@/lib/useJob";
 import { useResource } from "@/lib/useResource";
 import { DemoBanner } from "@/components/course/DemoBanner";
+import { DemoAttribution } from "@/components/course/DemoAttribution";
 import { ErrorMessage, Notice, Spinner } from "@/components/ui";
 import { DEFAULT_INK, type InkSettings } from "./ink";
+import { NoteCheckerBar } from "./NoteCheckerBar";
 import { useNotesAutosave } from "./notes";
 import { PAD_GAP, PAD_RATIO, PageRow, type PageSize } from "./PageRow";
 import { InkToolbar, SaveIndicator, ZoomControl } from "./Toolbar";
+import { useCourseSlideIndex, useNoteFeedback } from "./useNoteFeedback";
 
 const SIDE_PADDING = 16;
 const MAX_FIT_PAGE_WIDTH = 1000;
@@ -70,6 +75,38 @@ export function Reader({ id }: { id: string }) {
     notes.store.load(list);
     return true;
   });
+
+  // --- note checker: feedback lives apart from the notes and is never written into them ---
+  const [showFeedback, setShowFeedback] = useState(true);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const feedback = useNoteFeedback(id, showDismissed);
+  const feedbackCites = feedback.items.some((f) => f.slide_ids.length > 0);
+  const feedbackIndex = useCourseSlideIndex(courseId, feedbackCites);
+  const checkScopeRef = useRef(checkScope(null));
+  const { reload: reloadFeedback } = feedback;
+  const checkRunner = useJob({
+    storageKey: `lemma:job:notecheck:${id}`,
+    start: async () => {
+      // The checker reads what is saved on the server, so send pending edits first.
+      await notes.flush();
+      return api.checkNotes(id, checkScopeRef.current);
+    },
+    onDone: () => reloadFeedback(),
+  });
+  const runCheck = (page: number | null) => {
+    checkScopeRef.current = checkScope(page);
+    void checkRunner.start();
+  };
+  // After the pads are edited and saved, ask again which feedback is out of date.
+  const feedbackCount = useRef(0);
+  useEffect(() => {
+    feedbackCount.current = feedback.items.length;
+  });
+  useEffect(() => {
+    if (status !== "saved" || feedbackCount.current === 0) return;
+    const t = window.setTimeout(reloadFeedback, 1200);
+    return () => window.clearTimeout(t);
+  }, [status, reloadFeedback]);
 
   const pdf = useResource<LoadedPdf>(hasPdf ? `pdf:${id}` : null, async (signal) => {
     const { task, doc } = await openPdf({
@@ -244,6 +281,15 @@ export function Reader({ id }: { id: string }) {
   // --- render ---------------------------------------------------------------
   const fatal = meta.error ?? pdf.error;
   const readOnly = Boolean(notesLoad.error) || access.readOnly;
+  const checkDisabledReason = !feedback.available
+    ? "The note checker isn't available on this server."
+    : access.readOnly
+      ? access.demo
+        ? "Demo courses are read-only, so the checker can't run here. You can still read any feedback. Create your own course to check your notes."
+        : "Sign in to check your notes."
+      : notesLoad.error
+        ? "Your notes didn't load, so they can't be checked yet."
+        : null;
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col">
@@ -289,8 +335,9 @@ export function Reader({ id }: { id: string }) {
           )}
         </div>
         {access.demo && (
-          <div className="px-4 pb-2">
+          <div className="space-y-1 px-4 pb-2">
             <DemoBanner compact />
+            <DemoAttribution course={course.data} compact />
           </div>
         )}
         {missingSlide !== null && (
@@ -311,6 +358,20 @@ export function Reader({ id }: { id: string }) {
               read-only until they load, so nothing gets overwritten.
             </ErrorMessage>
           </div>
+        )}
+        {hasPdf && !feedback.loading && (
+          <NoteCheckerBar
+            currentPage={currentPage}
+            runner={checkRunner}
+            counts={feedback.counts}
+            disabledReason={checkDisabledReason}
+            showFeedback={showFeedback}
+            onShowFeedback={setShowFeedback}
+            showDismissed={showDismissed}
+            onShowDismissed={setShowDismissed}
+            onCheck={runCheck}
+            error={feedback.dismissError ?? (feedback.error ? errorText(feedback.error, "Couldn't load the checker's feedback.") : null)}
+          />
         )}
       </div>
 
@@ -367,6 +428,10 @@ export function Reader({ id }: { id: string }) {
                   scrollRoot={scrollRef}
                   slides={byPage.get(n)}
                   flash={flash?.page === n ? flash : null}
+                  feedback={showFeedback ? feedback.groups : undefined}
+                  slideIndex={feedbackIndex}
+                  canDismissFeedback={!access.readOnly}
+                  onDismissFeedback={feedback.dismiss}
                 />
               );
             })}

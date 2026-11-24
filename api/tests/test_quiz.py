@@ -67,19 +67,23 @@ def test_past_paper_quiz_uses_stored_answers(client: TestClient) -> None:
     assert created["status"] == "building" or created["status"] == "ready"
     assert created["job_id"]
     job = client.get(f"/jobs/{created['job_id']}").json()
-    assert job["kind"] == "build_quiz" and job["status"] == "done"
+    assert job["kind"] == "build_quiz"
+    assert job["status"] == "done"
 
     quiz = _quiz(client, created["id"])
-    assert quiz["status"] == "ready" and quiz["error"] is None
+    assert quiz["status"] == "ready"
+    assert quiz["error"] is None
     assert len(quiz["items"]) == 4
     labels = {q["id"]: label for label, q in questions(client, pc.paper["id"]).items()}
     assert all(i["source"] == "past_paper" and i["question_id"] in labels for i in quiz["items"])
     assert [i["position"] for i in quiz["items"]] == [1, 2, 3, 4]
     item = quiz["items"][0]
     assert item["answer_kind"] == "numeric"
-    assert item["topic_ids"] and item["slide_ids"]
+    assert item["topic_ids"]
+    assert item["slide_ids"]
     # Not revealed before the first attempt.
-    assert item["reference_answer"] is None and item["final_answer"] is None
+    assert item["reference_answer"] is None
+    assert item["final_answer"] is None
 
     summary = client.get(f"/courses/{pc.course_id}/quizzes").json()
     assert [(s["id"], s["item_count"], s["answered"]) for s in summary] == [(quiz["id"], 4, 0)]
@@ -88,12 +92,14 @@ def test_past_paper_quiz_uses_stored_answers(client: TestClient) -> None:
 def test_quiz_topic_filter_and_fresh_answers_stay_on_the_quiz(client: TestClient) -> None:
     pc = course_with_paper(client, responders={"AnswerDraft": _answers(None)})
     rp = pc.topics["Random processes"]
-    created = _make(
-        client, {"mode": "past_paper", "size": 10, "topic_ids": [rp]}, pc.course_id
-    )
+    created = _make(client, {"mode": "past_paper", "size": 10, "topic_ids": [rp]}, pc.course_id)
     quiz = _quiz(client, created["id"])
     labels = {q["id"]: label for label, q in questions(client, pc.paper["id"]).items()}
-    assert sorted(labels[i["question_id"]] for i in quiz["items"]) == ["3(a)", "3(b)(i)", "3(b)(ii)"]
+    assert sorted(labels[i["question_id"]] for i in quiz["items"]) == [
+        "3(a)",
+        "3(b)(i)",
+        "3(b)(ii)",
+    ]
     assert all(i["answer_kind"] == "text" for i in quiz["items"])
     assert quiz["notes"] == ["Only 3 past-paper question(s) match the chosen topics."]
     # The answers were drafted for the quiz only: the course's tables are untouched.
@@ -115,7 +121,8 @@ def test_generated_quiz_is_verified(client: TestClient) -> None:
     # Round-robin over the three topics: 2 + 1 + 1 questions in three calls.
     assert len(calls) == 3
     assert "Course: Probability" in calls[0]["system"]
-    assert "Slides:" in calls[0]["prompt"] and "[1]" in calls[0]["prompt"]
+    assert "Slides:" in calls[0]["prompt"]
+    assert "[1]" in calls[0]["prompt"]
     assert {c["tier"] for c in calls} == {"smart"}
     topics = {t for i in quiz["items"] for t in i["topic_ids"]}
     assert topics == {str(uuid.UUID(t)) for t in pc.topics.values()}
@@ -134,7 +141,8 @@ def test_generated_quiz_without_verifier_keeps_the_answer(client: TestClient) ->
     pc = course_with_paper(client, responders={"GeneratedQuestions": _generated})
     quiz = _quiz(client, _make(client, {"mode": "generated", "size": 1}, pc.course_id)["id"])
     result = _answer(client, quiz, quiz["items"][0], "100")
-    assert result["final_answer"] == "100" and result["attempt"]["credit"] == 1.0
+    assert result["final_answer"] == "100"
+    assert result["attempt"]["credit"] == 1.0
 
 
 def test_mixed_quiz(client: TestClient) -> None:
@@ -181,16 +189,18 @@ def _numeric_quiz(client: TestClient) -> tuple:
     return pc, quiz, quiz["items"][0], counting
 
 
-def test_numeric_grading_updates_bkt(client: TestClient) -> None:
+def test_numeric_grading_updates_bkt(client: TestClient) -> None:  # noqa: PLR0915
     pc, quiz, item, counting = _numeric_quiz(client)
     result = _answer(client, quiz, item, "0.375")
     attempt = result["attempt"]
-    assert attempt["credit"] == 1.0 and attempt["correct"] is True
+    assert attempt["credit"] == 1.0
+    assert attempt["correct"] is True
     assert attempt["method"] == "numeric"
     assert result["final_answer"] == "3/8"
     assert result["mistake_card"] is None
     [change] = result["knowledge"]
-    assert change["topic_id"] == counting and change["name"] == "Counting"
+    assert change["topic_id"] == counting
+    assert change["name"] == "Counting"
     assert change["p_known_before"] == pytest.approx(DEFAULT_PARAMS.p_init)
     assert change["p_known_after"] == pytest.approx(update(DEFAULT_PARAMS.p_init, 1.0))
     assert change["attempts"] == 1
@@ -199,16 +209,19 @@ def test_numeric_grading_updates_bkt(client: TestClient) -> None:
 
     # A wrong answer lowers mastery and becomes a mistake card.
     wrong = _answer(client, quiz, item, "0.5")
-    assert wrong["attempt"]["credit"] == 0.0 and wrong["attempt"]["correct"] is False
+    assert wrong["attempt"]["credit"] == 0.0
+    assert wrong["attempt"]["correct"] is False
     [change2] = wrong["knowledge"]
     assert change2["p_known_before"] == pytest.approx(change["p_known_after"])
     assert change2["p_known_after"] == pytest.approx(update(change["p_known_after"], 0.0))
     card = wrong["mistake_card"]
     assert wrong["mistake_card_created"] is True
-    assert card["source"] == "quiz" and card["topic_id"] == counting
+    assert card["source"] == "quiz"
+    assert card["topic_id"] == counting
     assert "You wrote: 0.5" in card["front"]
     assert card["back"].startswith("3/8")
-    assert card["is_due"] is True and card["state"]["reps"] == 0
+    assert card["is_due"] is True
+    assert card["state"]["reps"] == 0
     assert "mistake" in card["tags"]
 
     # The same mistake again refreshes the same card.
@@ -221,7 +234,8 @@ def test_numeric_grading_updates_bkt(client: TestClient) -> None:
         assert len(session.scalars(select(Card)).all()) == 1
         assert len(session.scalars(select(Attempt)).all()) == 3
         row = session.get(TopicKnowledgeRow, (_dev_user(session), uuid.UUID(counting)))
-        assert row.attempts == 3 and row.credit_total == pytest.approx(1.0)
+        assert row.attempts == 3
+        assert row.credit_total == pytest.approx(1.0)
 
     shown = _quiz(client, quiz["id"])["items"][0]
     assert shown["reference_answer"] == "Worked answer citing [1]."
@@ -238,13 +252,14 @@ def test_numeric_grading_updates_bkt(client: TestClient) -> None:
     assert by_name["Random processes"]["p_known"] == pytest.approx(DEFAULT_PARAMS.p_init)
 
 
-def _dev_user(session) -> uuid.UUID:  # noqa: ANN001
+def _dev_user(session) -> uuid.UUID:
     return session.scalar(select(User.id).where(User.email == "dev@lemma.local"))
 
 
 def test_text_answers_are_marked_with_a_rubric(client: TestClient) -> None:
     def rubric(system: str, prompt: str) -> dict:
-        assert "Course: Probability" in system and "fair examiner" in system
+        assert "Course: Probability" in system
+        assert "fair examiner" in system
         assert "<<<\nIt is about outcomes\n>>>" in prompt
         return {"credit": 0.4, "feedback": "Partly right: mention the total probability."}
 
@@ -253,7 +268,8 @@ def test_text_answers_are_marked_with_a_rubric(client: TestClient) -> None:
     )
     cp = pc.topics["Conditional probability"]
     quiz = _quiz(
-        client, _make(client, {"mode": "past_paper", "size": 1, "topic_ids": [cp]}, pc.course_id)["id"]
+        client,
+        _make(client, {"mode": "past_paper", "size": 1, "topic_ids": [cp]}, pc.course_id)["id"],
     )
     item = quiz["items"][0]
     assert item["answer_kind"] == "text"
@@ -279,21 +295,29 @@ def test_empty_and_prose_answers(client: TestClient) -> None:
     item = quiz["items"][0]
 
     empty = _answer(client, quiz, item, "   ")
-    assert empty["attempt"]["method"] == "empty" and empty["attempt"]["credit"] == 0.0
+    assert empty["attempt"]["method"] == "empty"
+    assert empty["attempt"]["credit"] == 0.0
     assert empty["mistake_card"] is not None
     assert pc.llm.schema_calls("RubricGrade") == []
 
     # A sentence where a number was expected falls back to the rubric.
     prose = _answer(client, quiz, item, "it is six because we choose two of four")
-    assert prose["attempt"]["method"] == "rubric" and prose["attempt"]["credit"] == 0.75
+    assert prose["attempt"]["method"] == "rubric"
+    assert prose["attempt"]["credit"] == 0.75
     assert prose["mistake_card"] is None
 
-    assert client.post(
-        f"/quizzes/{quiz['id']}/items/{uuid.uuid4()}/attempts", json={"answer": "1"}
-    ).status_code == 404
-    assert client.post(
-        f"/quizzes/{quiz['id']}/items/{item['id']}/attempts", json={"answer": "x" * 10_001}
-    ).status_code == 422
+    assert (
+        client.post(
+            f"/quizzes/{quiz['id']}/items/{uuid.uuid4()}/attempts", json={"answer": "1"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/quizzes/{quiz['id']}/items/{item['id']}/attempts", json={"answer": "x" * 10_001}
+        ).status_code
+        == 422
+    )
 
 
 def test_quizzes_are_owner_scoped(client: TestClient) -> None:

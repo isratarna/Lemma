@@ -12,6 +12,34 @@ import {
   type UnauthorizedContext,
   type UnauthorizedOutcome,
 } from "./auth";
+import type {
+  AnswersRequest,
+  AttemptResult,
+  Backtest,
+  DueCards,
+  Errata,
+  ExamSettings,
+  ExamSettingsInput,
+  GradeName,
+  Mastery,
+  NoteCheckRequest,
+  NoteFeedback,
+  NoteFeedbackSummary,
+  Paper,
+  PaperUpdate,
+  Question,
+  QuestionDetail,
+  Quiz,
+  QuizCreate,
+  QuizSummary,
+  ReviewResult,
+  SlideIssue,
+  StudyPlan,
+  Trends,
+  Triage,
+} from "./api-types";
+
+export * from "./api-types";
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -31,6 +59,8 @@ export interface Course {
   is_demo?: boolean;
   /** If the backend says so explicitly: whether the current user may change the course. */
   can_edit?: boolean;
+  /** Not in the backend schema yet; shown on demo courses when present. */
+  description?: string | null;
 }
 
 export type DocumentStatus = "uploaded" | "processing" | "ready" | "failed";
@@ -426,6 +456,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
     }
   }
 
+  async function text(method: string, path: string, init: SendInit = {}): Promise<string> {
+    const res = await request(method, path, { accept: "text/markdown, text/plain", ...init });
+    try {
+      return await res.text();
+    } catch {
+      throw new ApiError("parse", res.status, "The server sent an unexpected response.");
+    }
+  }
+
   const enc = encodeURIComponent;
 
   return {
@@ -511,6 +550,99 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
     getUsage: (courseId: string, o?: RequestOptions) =>
       json<CourseUsage>("GET", `/courses/${enc(courseId)}/usage`, o),
+
+    // -- past papers -----------------------------------------------------------------
+    listPapers: (courseId: string, o?: RequestOptions) =>
+      json<Paper[]>("GET", `/courses/${enc(courseId)}/papers`, o),
+    updatePaper: (documentId: string, patch: PaperUpdate, o?: RequestOptions) =>
+      json<Paper>("PATCH", `/documents/${enc(documentId)}/paper`, { json: patch, ...o }),
+    segmentPaper: (documentId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/documents/${enc(documentId)}/segment`, o),
+    listCourseQuestions: (courseId: string, o?: RequestOptions) =>
+      json<Question[]>("GET", `/courses/${enc(courseId)}/questions`, o),
+    setQuestionTopics: (questionId: string, topicIds: string[], o?: RequestOptions) =>
+      json<QuestionDetail>("PUT", `/questions/${enc(questionId)}/topics`, {
+        json: { topic_ids: topicIds },
+        ...o,
+      }),
+    mapQuestions: (courseId: string, documentId?: string | null, o?: RequestOptions) =>
+      json<Job>("POST", `/courses/${enc(courseId)}/questions/map`, {
+        json: { document_id: documentId ?? null },
+        ...o,
+      }),
+    generateAnswers: (courseId: string, body: AnswersRequest = {}, o?: RequestOptions) =>
+      json<Job>("POST", `/courses/${enc(courseId)}/answers`, { json: body, ...o }),
+    regenerateAnswer: (questionId: string, o?: RequestOptions) =>
+      json<Job>("POST", `/questions/${enc(questionId)}/answer`, o),
+
+    getTrends: (courseId: string, o?: RequestOptions) =>
+      json<Trends>("GET", `/courses/${enc(courseId)}/trends`, o),
+    getBacktest: (courseId: string, k = 3, o?: RequestOptions) =>
+      json<Backtest>("GET", `/courses/${enc(courseId)}/trends/backtest?k=${k}&mode=rolling`, o),
+
+    // -- slide checks and errata -----------------------------------------------------
+    getErrata: (courseId: string, o?: RequestOptions) =>
+      json<Errata>("GET", `/courses/${enc(courseId)}/errata`, o),
+    getErrataMarkdown: (courseId: string, o?: RequestOptions) =>
+      text("GET", `/courses/${enc(courseId)}/errata?format=markdown`, o),
+    checkSlides: (documentId: string, force = false, o?: RequestOptions) =>
+      json<Job>("POST", `/documents/${enc(documentId)}/check-slides${force ? "?force=true" : ""}`, o),
+    updateSlideIssue: (issueId: string, dismissed: boolean, o?: RequestOptions) =>
+      json<SlideIssue>("PATCH", `/slide-issues/${enc(issueId)}`, { json: { dismissed }, ...o }),
+
+    // -- quizzes ---------------------------------------------------------------------
+    createQuiz: (courseId: string, body: QuizCreate, o?: RequestOptions) =>
+      json<Quiz>("POST", `/courses/${enc(courseId)}/quizzes`, { json: body, ...o }),
+    listQuizzes: (courseId: string, o?: RequestOptions) =>
+      json<QuizSummary[]>("GET", `/courses/${enc(courseId)}/quizzes`, o),
+    getQuiz: (quizId: string, o?: RequestOptions) => json<Quiz>("GET", `/quizzes/${enc(quizId)}`, o),
+    answerQuizItem: (quizId: string, itemId: string, answer: string, o?: RequestOptions) =>
+      json<AttemptResult>("POST", `/quizzes/${enc(quizId)}/items/${enc(itemId)}/attempts`, {
+        json: { answer },
+        ...o,
+      }),
+
+    // -- study -----------------------------------------------------------------------
+    getDueCards: (courseId: string, limit = 50, o?: RequestOptions) =>
+      json<DueCards>("GET", `/courses/${enc(courseId)}/reviews/due?limit=${limit}`, o),
+    reviewCard: (cardId: string, grade: GradeName, o?: RequestOptions) =>
+      json<ReviewResult>("POST", `/cards/${enc(cardId)}/review`, { json: { grade }, ...o }),
+    getExam: (courseId: string, o?: RequestOptions) =>
+      json<ExamSettings>("GET", `/courses/${enc(courseId)}/exam`, o),
+    putExam: (courseId: string, body: ExamSettingsInput, o?: RequestOptions) =>
+      json<ExamSettings>("PUT", `/courses/${enc(courseId)}/exam`, { json: body, ...o }),
+    getPlan: (courseId: string, o?: RequestOptions) =>
+      json<StudyPlan>("GET", `/courses/${enc(courseId)}/plan`, o),
+    getTriage: (
+      courseId: string,
+      { hours, days }: { hours?: number; days?: number } = {},
+      o?: RequestOptions,
+    ) => {
+      const qs = new URLSearchParams();
+      if (hours !== undefined) qs.set("hours", String(hours));
+      if (days !== undefined) qs.set("days", String(days));
+      const q = qs.toString();
+      return json<Triage>("GET", `/courses/${enc(courseId)}/triage${q ? `?${q}` : ""}`, o);
+    },
+    getMastery: (courseId: string, o?: RequestOptions) =>
+      json<Mastery>("GET", `/courses/${enc(courseId)}/mastery`, o),
+
+    // -- note checker (read-only feedback, kept apart from the pads) -----------------
+    checkNotes: (documentId: string, body: NoteCheckRequest = {}, o?: RequestOptions) =>
+      json<Job>("POST", `/documents/${enc(documentId)}/note-check`, {
+        json: { pages: body.pages ?? null, sides: body.sides ?? null },
+        ...o,
+      }),
+    listNoteFeedback: (documentId: string, includeDismissed = false, o?: RequestOptions) =>
+      json<NoteFeedback[]>(
+        "GET",
+        `/documents/${enc(documentId)}/note-feedback?include_dismissed=${includeDismissed}`,
+        o,
+      ),
+    dismissNoteFeedback: (feedbackId: string, dismissed: boolean, o?: RequestOptions) =>
+      json<NoteFeedback>("PATCH", `/note-feedback/${enc(feedbackId)}`, { json: { dismissed }, ...o }),
+    getNoteFeedbackSummary: (courseId: string, o?: RequestOptions) =>
+      json<NoteFeedbackSummary>("GET", `/courses/${enc(courseId)}/note-feedback/summary`, o),
   };
 }
 

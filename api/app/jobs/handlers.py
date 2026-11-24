@@ -5,6 +5,7 @@ Order matters: ``app.papers.jobs`` wraps the ``ingest_document`` handler of
 """
 
 import app.ingest.jobs
+import app.notecheck.jobs
 import app.notes.jobs
 import app.papers.jobs
 import app.quiz.jobs  # noqa: F401

@@ -13,7 +13,7 @@ router = APIRouter(prefix="/courses", tags=["courses"])
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_course(body: schemas.CourseCreate, db: DbSession, user: CurrentUser) -> schemas.Course:
-    course = Course(user_id=user.id, title=body.title)
+    course = Course(user_id=user.id, title=body.title, description=body.description or None)
     db.add(course)
     db.commit()
     return schemas.Course.model_validate(course)
@@ -30,3 +30,16 @@ def list_courses(db: DbSession, user: CurrentUser) -> list[schemas.Course]:
 @router.get("/{course_id}")
 def get_course(course_id: uuid.UUID, db: DbSession, user: CurrentUser) -> schemas.Course:
     return schemas.Course.model_validate(get_owned_course(db, user, course_id))
+
+
+@router.patch("/{course_id}")
+def update_course(
+    course_id: uuid.UUID, body: schemas.CourseUpdate, db: DbSession, user: CurrentUser
+) -> schemas.Course:
+    course = get_owned_course(db, user, course_id, write=True)
+    if body.title is not None:
+        course.title = body.title
+    if "description" in body.model_fields_set:
+        course.description = body.description or None
+    db.commit()
+    return schemas.Course.model_validate(course)

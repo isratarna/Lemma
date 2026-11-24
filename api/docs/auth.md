@@ -93,12 +93,13 @@ and the demo write ban by following four rules.
    ```python
    @router.get("/courses/{course_id}/quizzes")
    def list_quizzes(course_id: uuid.UUID, db: DbSession, user: CurrentUser):
-       course = get_owned_course(db, user, course_id)          # demo: readable
+       course = get_owned_course(db, user, course_id)  # demo: readable
        ...
+
 
    @router.post("/courses/{course_id}/quizzes")
    def create_quiz(course_id: uuid.UUID, db: DbSession, user: CurrentUser):
-       course = get_owned_course(db, user, course_id)          # demo: 403
+       course = get_owned_course(db, user, course_id)  # demo: 403
        ...
    ```
 
@@ -113,13 +114,14 @@ and the demo write ban by following four rules.
 
    ```python
    row = db.execute(
-       select(Quiz, Course).join(Course, Quiz.course_id == Course.id)
+       select(Quiz, Course)
+       .join(Course, Quiz.course_id == Course.id)
        .where(Quiz.id == quiz_id, course_filter(user))
    ).first()
    if row is None:
        raise not_found("Quiz")
    quiz, course = row
-   check_course_access(user, course)      # 403 for a write on a demo course
+   check_course_access(user, course)  # 403 for a write on a demo course
    ```
 
    `course_filter` lets demo courses through only for reads. For writes it is plain

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.models import Job, LLMCall, Paper, Question, QuestionTopic, SlideIssueRow
+from app.models import Job, LLMCall, Paper, Question, QuestionTopic, Slide, SlideIssueRow
 from app.papers.answers import AnswerDraft
 from app.papers.eval import evaluate_mapping
 from app.papers.segment import normalise_label
@@ -35,22 +35,27 @@ def test_past_paper_is_segmented_after_ingest(client: TestClient) -> None:
     assert [label for label, q in qs.items() if q["is_leaf"]] == LEAVES
     assert qs["1(a)"]["parent_id"] == qs["1"]["id"]
     assert qs["3(b)(ii)"]["parent_id"] == qs["3(b)"]["id"]
-    assert qs["1"]["marks"] == 6 and qs["1(a)"]["marks"] == 3 and qs["3"]["marks"] is None
+    assert qs["1"]["marks"] == 6
+    assert qs["1(a)"]["marks"] == 3
+    assert qs["3"]["marks"] is None
     assert qs["3(a)"]["page"] == 2
     assert "binomial coefficient" in qs["1(b)"]["text"]
 
     with client.app.state.sessionmaker() as session:
         kinds = [j.kind for j in session.scalars(select(Job).order_by(Job.created_at))]
         paper = session.scalar(select(Paper))
-    assert "segment_paper" in kinds and "map_questions" in kinds
+    assert "segment_paper" in kinds
+    assert "map_questions" in kinds
     # FakeLLM's questions are not in the paper text, so the regex segmenter was used.
-    assert paper is not None and paper.segmenter == "heuristic"
+    assert paper is not None
+    assert paper.segmenter == "heuristic"
 
     res = client.get(f"/documents/{pc.paper['id']}/paper")
     assert res.status_code == 200, res.text
     meta = res.json()
     assert (meta["year"], meta["term"], meta["exam_type"]) == (2019, "Fall", "final")
-    assert meta["question_count"] == 9 and meta["edited"] is False
+    assert meta["question_count"] == 9
+    assert meta["edited"] is False
     assert meta["segmenter"] == "heuristic"
     papers = client.get(f"/courses/{pc.course_id}/papers").json()
     assert [p["document_id"] for p in papers] == [pc.paper["id"]]
@@ -63,12 +68,25 @@ def test_llm_segmentation_is_used_when_grounded(client: TestClient) -> None:
             "term": "Spring",
             "exam_type": "midterm",
             "questions": [
-                {"label": "Q1", "page": 1, "text": "Counting with permutations and combinations.",
-                 "marks": 6},
-                {"label": "1 a", "parent_label": "Q1", "page": 1,
-                 "text": "How many combinations of 2 items from 4 are there?", "marks": 3},
-                {"label": "Question 2", "page": 1,
-                 "text": "State Bayes rule and the total probability theorem.", "marks": 4},
+                {
+                    "label": "Q1",
+                    "page": 1,
+                    "text": "Counting with permutations and combinations.",
+                    "marks": 6,
+                },
+                {
+                    "label": "1 a",
+                    "parent_label": "Q1",
+                    "page": 1,
+                    "text": "How many combinations of 2 items from 4 are there?",
+                    "marks": 3,
+                },
+                {
+                    "label": "Question 2",
+                    "page": 1,
+                    "text": "State Bayes rule and the total probability theorem.",
+                    "marks": 4,
+                },
             ],
         }
 
@@ -133,11 +151,14 @@ def test_questions_are_mapped_to_topics(client: TestClient) -> None:
         "3(b)(ii)": ["Random processes"],
     }
     first = qs["1(a)"]["topics"][0]
-    assert first["source"] == "auto" and first["confidence"] == 0.9
+    assert first["source"] == "auto"
+    assert first["confidence"] == 0.9
     # The mapper got the topic list in system (prompt-cached) and the question in prompt.
     call = pc.llm.schema_calls("TopicMapping")[0]
-    assert "Counting" in call["system"] and "Random processes" in call["system"]
-    assert "Question" in call["prompt"] and "Candidate topics" in call["prompt"]
+    assert "Counting" in call["system"]
+    assert "Random processes" in call["system"]
+    assert "Question" in call["prompt"]
+    assert "Candidate topics" in call["prompt"]
     assert all(c["tier"] == "fast" for c in pc.llm.schema_calls("TopicMapping"))
     # Parents are not mapped.
     assert qs["1"]["topics"] == []
@@ -203,7 +224,9 @@ def test_evaluate_mapping_by_hand() -> None:
 
 def test_evaluate_mapping_empty() -> None:
     ev = evaluate_mapping({}, {"q": ["A"]})
-    assert ev.n_questions == 0 and ev.micro_f1 == 0.0 and ev.per_topic == ()
+    assert ev.n_questions == 0
+    assert ev.micro_f1 == 0.0
+    assert ev.per_topic == ()
 
 
 def test_label_export_import_and_eval_endpoint(client: TestClient) -> None:
@@ -219,8 +242,12 @@ def test_label_export_import_and_eval_endpoint(client: TestClient) -> None:
 
     # Gold labels by name (and by paper + label, as if imported into a fresh copy). 3(a) is
     # labelled differently from the mapper; 3(b)(i) names a topic that does not exist.
-    gold = {"1(a)": ["counting"], "2": ["Conditional Probability"], "3(a)": ["Counting"],
-            "3(b)(i)": ["Nope"]}
+    gold = {
+        "1(a)": ["counting"],
+        "2": ["Conditional Probability"],
+        "3(a)": ["Counting"],
+        "3(b)(i)": ["Nope"],
+    }
     items = [
         {"paper": q["paper"], "label": q["label"], "topics": gold[q["label"]]}
         for q in exported["questions"]
@@ -244,11 +271,14 @@ def test_label_export_import_and_eval_endpoint(client: TestClient) -> None:
     assert ev["micro_precision"] == pytest.approx(2 / 3)
     assert ev["micro_f1"] == pytest.approx(2 / 3)
     per = {t["name"]: t for t in ev["per_topic"]}
-    assert per["Counting"]["support"] == 2 and per["Counting"]["recall"] == 0.5
+    assert per["Counting"]["support"] == 2
+    assert per["Counting"]["recall"] == 0.5
     assert per["Random processes"]["precision"] == 0.0
 
     # Re-export: the gold labels come back as ids and names.
-    again = {q["label"]: q for q in client.get(f"/courses/{pc.course_id}/labels").json()["questions"]}
+    again = {
+        q["label"]: q for q in client.get(f"/courses/{pc.course_id}/labels").json()["questions"]
+    }
     assert again["3(a)"]["topics"] == ["Counting"]
     assert again["3(a)"]["topic_ids"] == [pc.topics["Counting"]]
 
@@ -280,10 +310,12 @@ def test_reference_answers_verifier_on_corrects_the_value(client: TestClient) ->
     assert answer["slide_ids"]  # the cited slide [1] resolved to a real slide id
     assert sandbox.runs
     detail = client.get(f"/questions/{q['id']}").json()["verification"]
-    assert detail["verdict"] == "disagrees" and detail["prompt_version"]
+    assert detail["verdict"] == "disagrees"
+    assert detail["prompt_version"]
     # The answer writer got the course context in system, the question in prompt.
     call = pc.llm.schema_calls("AnswerDraft")[0]
-    assert "Course: Probability" in call["system"] and "combinations of 2" in call["prompt"]
+    assert "Course: Probability" in call["system"]
+    assert "combinations of 2" in call["prompt"]
     with client.app.state.sessionmaker() as session:
         purposes = set(session.scalars(select(LLMCall.purpose)))
     assert {"answer", "verify"} <= purposes
@@ -304,7 +336,8 @@ def test_reference_answers_verifier_off(client: TestClient) -> None:
     assert all(a is not None for a in answers.values())
     a = answers["1(a)"]
     assert a["verifier_enabled"] is False
-    assert a["verdict"] is None and a["corrected_answer"] is None
+    assert a["verdict"] is None
+    assert a["corrected_answer"] is None
     assert a["grading_answer"] == "7"
     assert "VERIFIER_ENABLED" in a["verifier_reason"]
     assert sandbox.runs == []
@@ -333,8 +366,11 @@ def test_answers_request_validation(client: TestClient) -> None:
 def test_trends_and_backtest(client: TestClient) -> None:
     pc = course_with_paper(client)
     later = [
-        ["Probability Midterm, Spring 2021", "1. Poisson arrivals with rate lambda. [10 marks]",
-         "2. Bayes rule for a medical test. [10 marks]"],
+        [
+            "Probability Midterm, Spring 2021",
+            "1. Poisson arrivals with rate lambda. [10 marks]",
+            "2. Bayes rule for a medical test. [10 marks]",
+        ],
     ]
     upload(client, pc.course, pdfgen.paper(later), kind="past_paper", filename="mt_spring_2021.pdf")
     undated = [["Practice paper", "1. A Markov chain question. [5 marks]"]]
@@ -343,7 +379,8 @@ def test_trends_and_backtest(client: TestClient) -> None:
     res = client.get(f"/courses/{pc.course_id}/trends")
     assert res.status_code == 200, res.text
     t = res.json()
-    assert t["n_papers"] == 2 and t["n_sittings"] == 2
+    assert t["n_papers"] == 2
+    assert t["n_sittings"] == 2
     assert [p["year"] for p in t["papers"]] == [2019, 2021]
     assert t["papers_skipped"] == [
         {"document_id": nodate["id"], "filename": "x.pdf", "reason": "year unknown"}
@@ -358,14 +395,17 @@ def test_trends_and_backtest(client: TestClient) -> None:
     assert first["marks_by_topic"][pc.topics["Counting"]] == pytest.approx(6.0)
     assert by_name["Random processes"]["rank"] == 1
     assert sum(t["exam_weights"].values()) == pytest.approx(1.0)
-    assert t["exam_weights"][pc.topics["Random processes"]] > t["exam_weights"][pc.topics["Counting"]]
+    assert (
+        t["exam_weights"][pc.topics["Random processes"]] > t["exam_weights"][pc.topics["Counting"]]
+    )
 
     # The year fixes the skipped paper.
     client.patch(f"/documents/{nodate['id']}/paper", json={"year": 2022})
     assert client.get(f"/courses/{pc.course_id}/trends").json()["n_papers"] == 3
 
     bt = client.get(f"/courses/{pc.course_id}/trends/backtest", params={"k": 1}).json()
-    assert bt["mode"] == "rolling" and bt["k"] == 1
+    assert bt["mode"] == "rolling"
+    assert bt["k"] == 1
     assert [f["year"] for f in bt["folds"]] == [2021, 2022]
     assert bt["folds"][0]["train_papers"] == 1
     assert bt["folds"][0]["actual"] == sorted(
@@ -417,8 +457,10 @@ def test_check_slides_flags_errata(client: TestClient) -> None:
     assert issues["slides_checked"] == 1  # the definitions slide has no digits
     assert issues["claims_checked"] == 1
     [issue] = issues["issues"]
-    assert issue["stated"] == "0.5" and issue["slide_number"] == 1
-    assert issue["slide_title"] == "Poisson example" and issue["filename"] == "week4.pdf"
+    assert issue["stated"] == "0.5"
+    assert issue["slide_number"] == 1
+    assert issue["slide_title"] == "Poisson example"
+    assert issue["filename"] == "week4.pdf"
     assert issue["computed"].startswith("0.135")
     assert 0 < issue["confidence"] <= 1
 
@@ -427,7 +469,8 @@ def test_check_slides_flags_errata(client: TestClient) -> None:
     md = client.get(f"/courses/{pc.course_id}/errata", params={"format": "markdown"})
     assert md.status_code == 200
     assert md.headers["content-type"].startswith("text/markdown")
-    assert "## week4.pdf" in md.text and "Stated: `0.5`" in md.text
+    assert "## week4.pdf" in md.text
+    assert "Stated: `0.5`" in md.text
 
     # Unchanged slides are not re-checked; force re-checks them.
     calls = len(pc.llm.schema_calls("ExtractedClaims"))
@@ -440,7 +483,8 @@ def test_check_slides_flags_errata(client: TestClient) -> None:
     # Dismissed issues leave the errata list.
     new_id = client.get(f"/documents/{deck['id']}/slide-issues").json()["issues"][0]["id"]
     res = client.patch(f"/slide-issues/{new_id}", json={"dismissed": True})
-    assert res.status_code == 200 and res.json()["dismissed"] is True
+    assert res.status_code == 200
+    assert res.json()["dismissed"] is True
     assert client.get(f"/courses/{pc.course_id}/errata").json()["items"] == []
     md = client.get(f"/courses/{pc.course_id}/errata", params={"format": "markdown"}).text
     assert "No numerical errors" in md
@@ -503,9 +547,7 @@ def test_past_paper_endpoints_are_owner_scoped(client: TestClient) -> None:
         assert session.scalars(select(QuestionTopic)).all() == []
 
 
-def _slide_for(session, doc_id: uuid.UUID, course_id: uuid.UUID) -> uuid.UUID:  # noqa: ANN001
-    from app.models import Slide
-
+def _slide_for(session, doc_id: uuid.UUID, course_id: uuid.UUID) -> uuid.UUID:
     slide = Slide(
         document_id=doc_id, course_id=course_id, page=1, number=1, bbox=[0, 0, 1, 1], text="x"
     )

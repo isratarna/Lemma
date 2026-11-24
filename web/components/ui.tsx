@@ -128,3 +128,44 @@ export function Notice({
     </div>
   );
 }
+
+export type BadgeTone = "neutral" | "success" | "danger" | "warning" | "accent";
+
+const badgeTones: Record<BadgeTone, string> = {
+  neutral: "bg-surface-muted text-fg-muted",
+  success: "bg-surface-muted text-success",
+  danger: "bg-danger-soft text-danger",
+  warning: "bg-warning-soft text-warning",
+  accent: "bg-accent-soft text-accent",
+};
+
+/** A small status pill. Always carries text (and usually a mark), never colour alone. */
+export function Badge({
+  tone = "neutral",
+  children,
+  className = "",
+  title,
+}: {
+  tone?: BadgeTone;
+  children: ReactNode;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <span
+      title={title}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${badgeTones[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Shared classes for text inputs, selects and textareas. */
+export const inputClass =
+  "w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-fg placeholder:text-fg-muted/70 disabled:opacity-60";
+
+/** Segmented (tab-like) control classes. */
+export const segmentedGroup = "inline-flex flex-wrap rounded-md border border-line bg-surface p-0.5";
+export const segmentedItem = (active: boolean) =>
+  `rounded px-3 py-1 text-sm ${active ? "bg-accent-soft font-medium text-fg" : "text-fg-muted hover:text-fg"}`;

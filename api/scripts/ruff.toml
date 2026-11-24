@@ -1,0 +1,7 @@
+# The api's lint rules, with the same test relaxations for scripts/tests.
+extend = "../pyproject.toml"
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "PT018", "E501"]
+# A command line tool: printing is its output, and 'scripts' imports the api's own modules.
+"seed_demo.py" = ["T201"]

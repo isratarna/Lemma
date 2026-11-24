@@ -33,6 +33,7 @@ The backend must allow CORS from the web origin. For pdf.js range loading it sho
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generates Next route types, then runs `tsc --noEmit` |
 | `npm test` | Vitest unit tests (`lib/*.test.ts`) |
+| `npm run e2e` | Browser test of the built app against a running API (see below) |
 
 ## Layout
 
@@ -64,6 +65,22 @@ lib/
   useResource.ts, hooks.ts   small client hooks
 scripts/copy-pdfjs-assets.mjs
 ```
+
+## Course workspace
+
+`/courses/:id` has three groups of pages (`components/course/`):
+
+- **Material:** Documents, Topics, Study notes, Coverage, Search.
+- **Past papers:** Papers (questions, topic chips with confidence, manual re-mapping, reference answers with verifier badges), Trends (marks share per topic, likely next exam, backtest with an honest caption), Errata (slide issues, "Copy as Markdown").
+- **Study:** Practice (quizzes graded with partial credit), Reviews (spaced-repetition cards; Space shows the answer, 1-4 grade it), Plan (exam settings, day-by-day plan, triage with a cut-off line, mastery).
+
+The note checker works in the reader (`components/reader/NoteCheckerBar.tsx`, `FeedbackPanel.tsx`). Its feedback is shown under each pad in a separate, dashed panel, never inside the pad, and the feedback code never touches the notes store. The course page shows a summary chip. On demo courses checking and dismissing are off. Demo courses show an attribution (MIT OpenCourseWare, CC BY-NC-SA 4.0); the API has no course description field yet, so the fixed notice is what appears today.
+
+Pure logic lives in `lib/` with tests: `grading.ts`, `plan.ts`, `papers.ts`, `trends.ts`, `feedback.ts`, `shortcuts.ts`, `errata.ts`.
+
+## End-to-end test
+
+`npm run e2e` drives the built app in Chrome against a real API: course, slides, two generated past papers, questions and answers, trends, errata, a quiz, a review card, the plan and the note checker. Start the API first (a throwaway database is best), build with `NEXT_PUBLIC_API_URL` pointing at it (an exported variable beats `.env.local`), then run it. Steps for the note checker are skipped if the API has no such endpoints. Screenshots go to `e2e/output/`.
 
 ## How things work
 

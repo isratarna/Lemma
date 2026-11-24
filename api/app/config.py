@@ -154,6 +154,11 @@ class Settings(BaseSettings):
     # the verifier cost; the slide checker always does).
     verifier_independent_check: bool = False
 
+    # --- Note checker (app/notecheck) ---
+    # Slides from elsewhere in the course (top hybrid-search hits for the note) added to the
+    # slides on the pad's own page as reference material.
+    notecheck_neighbours: int = 6
+
     # --- Deployment (docs/DEPLOY.md) ---
     # "production" refuses settings that are only safe on a laptop: AUTH_MODE=dev (every
     # visitor would be the same user) and a SQLite database.

@@ -25,6 +25,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Dialect
@@ -93,6 +95,8 @@ class Course(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     title: Mapped[str] = mapped_column(String(200))
+    # Free text shown with the course, e.g. the licence and attribution of a demo course.
+    description: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="courses")
@@ -767,3 +771,67 @@ class ExamSetting(Base):
     # {"YYYY-MM-DD": hours}
     day_overrides: Mapped[dict[str, float]] = mapped_column(JSONType, default=dict)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+# --------------------------------------------------------------------------------------
+# AI note checker (see app.notecheck). Never writes to ``margin_notes``.
+# --------------------------------------------------------------------------------------
+
+
+class NoteFeedback(Base):
+    """One finding of the note checker about one margin pad.
+
+    ``note_hash`` is the hash of the pad's text and strokes when the check ran; feedback whose
+    hash no longer matches the current note is reported as stale. Re-checking a pad replaces
+    its non-dismissed rows. ``slide_ids`` are uuid strings (citations, not foreign keys).
+    """
+
+    __tablename__ = "note_feedback"
+    __table_args__ = (
+        Index("ix_note_feedback_user_id_document_id", "user_id", "document_id"),
+        CheckConstraint("page >= 1", name="page_positive"),
+        CheckConstraint("side IN ('left', 'right')", name="side_valid"),
+        CheckConstraint("status IN ('ok', 'issue', 'uncertain')", name="status_valid"),
+        CheckConstraint("severity IN ('error', 'warning', 'info')", name="severity_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    page: Mapped[int] = mapped_column(Integer)
+    side: Mapped[str] = mapped_column(String(8))
+    # "ok" | "issue" | "uncertain"
+    status: Mapped[str] = mapped_column(String(16))
+    # "error" | "warning" | "info"
+    severity: Mapped[str] = mapped_column(String(16))
+    # Exact excerpt of the student's typed note, or "[ink]".
+    quote: Mapped[str] = mapped_column(Text, default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    suggestion: Mapped[str] = mapped_column(Text, default="")
+    slide_ids: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    note_hash: Mapped[str] = mapped_column(String(64))
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class NoteCheck(Base):
+    """That a pad was checked, and against which version of the note.
+
+    Needed because a pad with nothing to flag has no ``note_feedback`` rows.
+    """
+
+    __tablename__ = "note_checks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    page: Mapped[int] = mapped_column(Integer, primary_key=True)
+    side: Mapped[str] = mapped_column(String(8), primary_key=True)
+    note_hash: Mapped[str] = mapped_column(String(64))
+    # False when the pad had ink that could not be read (no vision model).
+    ink_checked: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

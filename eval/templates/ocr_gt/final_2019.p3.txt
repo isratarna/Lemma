@@ -1,0 +1,2 @@
+3. Arrivals follow a Poisson distribution with rate lambda 2 per hour.
+(a) Find the Poisson PMF at zero arrivals. [2 marks]

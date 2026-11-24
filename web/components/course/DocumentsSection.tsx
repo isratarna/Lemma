@@ -6,6 +6,7 @@ import { api, errorMessage, type Document, type DocumentKind } from "@/lib/api";
 import { Button, EmptyState, ErrorMessage, ProgressBar, Spinner, formatDate } from "@/components/ui";
 import { KIND_LABELS, UploadPanel } from "@/components/courses/UploadPanel";
 import { SectionHeader, useWorkspace } from "./CourseWorkspace";
+import { NoteFeedbackChip, useNoteFeedbackSummary } from "./NoteFeedbackChip";
 
 const KIND_ORDER: DocumentKind[] = ["slides", "past_paper"];
 const GROUP_TITLES: Record<DocumentKind, string> = { slides: "Slides", past_paper: "Past papers" };
@@ -19,6 +20,7 @@ const STATUS_TEXT: Record<Document["status"], string> = {
 
 export function DocumentsSection() {
   const { courseId, docs, access } = useWorkspace();
+  const summary = useNoteFeedbackSummary(courseId, docs.data?.map((x) => x.id).join(",") ?? "");
 
   return (
     <div className="space-y-8">
@@ -26,6 +28,7 @@ export function DocumentsSection() {
         title="Documents"
         description="Lecture slides and past papers. Each upload is read slide by slide (with OCR for image-only slides) before topics and notes are built."
       />
+      <NoteFeedbackChip summary={summary} />
       <UploadPanel courseId={courseId} onUploaded={docs.add} disabled={access.readOnly} />
 
       {docs.loading && !docs.data ? (
@@ -49,7 +52,13 @@ export function DocumentsSection() {
               ) : (
                 <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
                   {group.map((d) => (
-                    <DocumentRow key={d.id} doc={d} readOnly={access.readOnly} onChange={docs.replace} />
+                    <DocumentRow
+                      key={d.id}
+                      doc={d}
+                      readOnly={access.readOnly}
+                      onChange={docs.replace}
+                      feedback={summary?.by_document.find((x) => x.document_id === d.id)}
+                    />
                   ))}
                 </ul>
               )}
@@ -76,10 +85,12 @@ function DocumentRow({
   doc,
   readOnly,
   onChange,
+  feedback,
 }: {
   doc: Document;
   readOnly: boolean;
   onChange: (d: Document) => void;
+  feedback?: { issues: number; warnings: number };
 }) {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<unknown>(null);
@@ -118,6 +129,16 @@ function DocumentRow({
           </Link>
         ) : (
           <div className="min-w-0 flex-1">{title}</div>
+        )}
+        {feedback && openable && (feedback.issues > 0 || feedback.warnings > 0) && (
+          <Link
+            href={`/documents/${encodeURIComponent(doc.id)}`}
+            data-testid="doc-feedback"
+            className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning hover:underline"
+          >
+            <span className="sr-only">Note checker: </span>
+            {[feedback.issues > 0 ? `${feedback.issues} ${feedback.issues === 1 ? "mistake" : "mistakes"}` : "", feedback.warnings > 0 ? `${feedback.warnings} to check` : ""].filter(Boolean).join(", ")}
+          </Link>
         )}
         <StatusBadge doc={doc} />
       </div>

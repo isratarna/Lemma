@@ -42,7 +42,8 @@ def _wrong_answer_card(client: TestClient) -> tuple:
 def test_review_flow(client: TestClient) -> None:
     pc, card = _wrong_answer_card(client)
     due = client.get(f"/courses/{pc.course_id}/reviews/due").json()
-    assert due["due_count"] == 1 and due["total_cards"] == 1
+    assert due["due_count"] == 1
+    assert due["total_cards"] == 1
     assert [c["id"] for c in due["cards"]] == [card["id"]]
     shown = due["cards"][0]
     assert set(shown["intervals"]) == {"again", "hard", "good", "easy"}
@@ -59,7 +60,8 @@ def test_review_flow(client: TestClient) -> None:
     assert body["card"]["due"] == body["review"]["due"]
 
     due = client.get(f"/courses/{pc.course_id}/reviews/due").json()
-    assert due["due_count"] == 0 and due["cards"] == []
+    assert due["due_count"] == 0
+    assert due["cards"] == []
     assert due["next_due_at"] is not None
     assert datetime.fromisoformat(due["next_due_at"]) > datetime.fromisoformat(due["now"])
 
@@ -69,7 +71,7 @@ def test_review_flow(client: TestClient) -> None:
         logs = session.scalars(select(CardReview).order_by(CardReview.reviewed_at)).all()
         row = session.get(Card, uuid.UUID(card["id"]))
     assert [r.grade for r in logs] == [3, 4]
-    assert row.due == row.state and False or row.due.isoformat() == row.state["due"]
+    assert False or row.due.isoformat() == row.state["due"]
 
     for bad in (0, 5, "meh", None):
         res = client.post(f"/cards/{card['id']}/review", json={"grade": bad})
@@ -78,9 +80,10 @@ def test_review_flow(client: TestClient) -> None:
 
     cards = client.get(f"/courses/{pc.course_id}/cards").json()
     assert [c["id"] for c in cards] == [card["id"]]
-    assert client.get(
-        f"/courses/{pc.course_id}/cards", params={"topic_id": str(uuid.uuid4())}
-    ).json() == []
+    assert (
+        client.get(f"/courses/{pc.course_id}/cards", params={"topic_id": str(uuid.uuid4())}).json()
+        == []
+    )
 
 
 def test_review_due_date_is_capped_at_the_exam(client: TestClient) -> None:
@@ -100,9 +103,11 @@ def test_exam_settings(client: TestClient) -> None:
     course = client.post("/courses", json={"title": "C"}).json()
     url = f"/courses/{course['id']}/exam"
     default = client.get(url).json()
-    assert default["saved"] is False and default["exam_date"] is None
+    assert default["saved"] is False
+    assert default["exam_date"] is None
     assert (default["hours_per_day"], default["timezone"]) == (2.0, "UTC")
-    assert default["days_left"] is None and default["day_overrides"] == {}
+    assert default["days_left"] is None
+    assert default["day_overrides"] == {}
 
     exam = (_today() + timedelta(days=10)).isoformat()
     off = (_today() + timedelta(days=2)).isoformat()
@@ -115,8 +120,10 @@ def test_exam_settings(client: TestClient) -> None:
     res = client.put(url, json=body)
     assert res.status_code == 200, res.text
     saved = res.json()
-    assert saved["saved"] is True and saved["exam_date"] == exam
-    assert saved["timezone"] == "Asia/Dhaka" and saved["day_overrides"] == {off: 0.0}
+    assert saved["saved"] is True
+    assert saved["exam_date"] == exam
+    assert saved["timezone"] == "Asia/Dhaka"
+    assert saved["day_overrides"] == {off: 0.0}
     assert saved["days_left"] in (9, 10, 11)  # "today" is Dhaka's date
     assert client.get(url).json() == saved
 
@@ -132,7 +139,8 @@ def test_exam_settings(client: TestClient) -> None:
         assert client.put(url, json=bad).status_code == 422, bad
     # PUT replaces everything: an empty body resets to the defaults (but stays saved).
     reset = client.put(url, json={}).json()
-    assert reset["exam_date"] is None and reset["saved"] is True
+    assert reset["exam_date"] is None
+    assert reset["saved"] is True
 
 
 # -- plan ----------------------------------------------------------------------------------
@@ -172,7 +180,8 @@ def test_plan_to_the_exam(client: TestClient) -> None:
     assert all(d["planned_minutes"] <= d["capacity_minutes"] for d in plan["days"])
     blocks = [b for d in plan["days"] for b in d["blocks"]]
     kinds = {b["kind"] for b in blocks}
-    assert "learn" in kinds and "review" in kinds  # the mistake card is due today
+    assert "learn" in kinds
+    assert "review" in kinds
     learn = [b for b in blocks if b["kind"] == "learn"]
     assert all(b["topic_name"] and b["reason"] for b in learn)
     assert plan["expected_score_after"] >= plan["expected_score_before"]
@@ -181,11 +190,13 @@ def test_plan_to_the_exam(client: TestClient) -> None:
     # Exam today: no days, a pointer to triage. Exam in the past: no plan.
     client.put(f"/courses/{pc.course_id}/exam", json={"exam_date": _today().isoformat()})
     today = client.get(f"/courses/{pc.course_id}/plan").json()
-    assert today["plan"]["days"] == [] and any("triage" in n for n in today["plan"]["notes"])
+    assert today["plan"]["days"] == []
+    assert any("triage" in n for n in today["plan"]["notes"])
     past = (_today() - timedelta(days=3)).isoformat()
     client.put(f"/courses/{pc.course_id}/exam", json={"exam_date": past})
     gone = client.get(f"/courses/{pc.course_id}/plan").json()
-    assert gone["plan"] is None and any("passed" in n for n in gone["notes"])
+    assert gone["plan"] is None
+    assert any("passed" in n for n in gone["notes"])
 
 
 def test_plan_for_a_course_without_topics(client: TestClient) -> None:
@@ -193,8 +204,10 @@ def test_plan_for_a_course_without_topics(client: TestClient) -> None:
     exam = (_today() + timedelta(days=2)).isoformat()
     client.put(f"/courses/{course['id']}/exam", json={"exam_date": exam})
     body = client.get(f"/courses/{course['id']}/plan").json()
-    assert body["inputs"] == [] and body["papers_used"] == 0
-    assert body["plan"]["days"] and all(not d["blocks"] for d in body["plan"]["days"])
+    assert body["inputs"] == []
+    assert body["papers_used"] == 0
+    assert body["plan"]["days"]
+    assert all(not d["blocks"] for d in body["plan"]["days"])
 
 
 # -- triage --------------------------------------------------------------------------------
@@ -205,16 +218,20 @@ def test_triage(client: TestClient) -> None:
     url = f"/courses/{pc.course_id}/triage"
     # No exam date and no hours: nothing to budget.
     res = client.get(url)
-    assert res.status_code == 422 and "hours" in res.json()["detail"]
+    assert res.status_code == 422
+    assert "hours" in res.json()["detail"]
 
     res = client.get(url, params={"hours": 1, "days": 2})
     assert res.status_code == 200, res.text
     t = res.json()
-    assert t["budget_minutes"] == 60 and t["days"] == 2 and t["minutes_per_day"] == 30
+    assert t["budget_minutes"] == 60
+    assert t["days"] == 2
+    assert t["minutes_per_day"] == 30
     assert [e["rank"] for e in t["entries"]] == list(range(1, len(t["entries"]) + 1))
     assert t["used_minutes"] <= 60
     above = [e for e in t["entries"] if e["above_cutoff"]]
-    assert above and t["cutoff_rank"] == above[-1]["rank"]
+    assert above
+    assert t["cutoff_rank"] == above[-1]["rank"]
     rates = [e["marks_per_hour"] for e in t["entries"]]
     assert rates == sorted(rates, reverse=True)
     assert t["entries"][0]["label"] == "Random processes"
@@ -227,7 +244,9 @@ def test_triage(client: TestClient) -> None:
         json={"exam_date": exam.isoformat(), "hours_per_day": 2, "day_overrides": {off: 0}},
     )
     t = client.get(url).json()
-    assert t["hours"] == 4 and t["days"] == 3 and t["budget_minutes"] == 240
+    assert t["hours"] == 4
+    assert t["days"] == 3
+    assert t["budget_minutes"] == 240
     assert any("study budget" in n for n in t["notes"])
 
     slides = client.get(url, params={"hours": 2, "by": "slide"}).json()
@@ -244,7 +263,8 @@ def test_triage(client: TestClient) -> None:
 def test_mastery_of_a_fresh_course(client: TestClient) -> None:
     pc = course_with_paper(client)
     m = client.get(f"/courses/{pc.course_id}/mastery").json()
-    assert m["mastered_topics"] == 0 and m["papers_used"] == 1
+    assert m["mastered_topics"] == 0
+    assert m["papers_used"] == 1
     assert [t["name"] for t in m["topics"]] == list(pc.topics)
     assert all(t["attempts"] == 0 and t["mean_credit"] is None for t in m["topics"])
     assert abs(m["expected_score"] - 0.2) < 1e-6  # p_init everywhere, weights sum to 1
@@ -305,4 +325,6 @@ def test_demo_course_allows_own_study_data_but_not_course_edits(client: TestClie
         403,
         422,
     )
-    assert client.patch(f"/documents/{pc.paper['id']}/paper", json={"year": 2000}).status_code == 403
+    assert (
+        client.patch(f"/documents/{pc.paper['id']}/paper", json={"year": 2000}).status_code == 403
+    )

@@ -31,6 +31,7 @@ from app.models import (
     SlideIssueRow,
     Topic,
 )
+from app.papers import answers as paper_answers
 from app.papers import labels, meta, store
 from app.papers import trends as paper_trends
 from app.papers.errata import errata_markdown
@@ -42,6 +43,7 @@ from app.papers.jobs import (
 )
 from app.papers.mapping import set_manual
 from app.papers.segment import ensure_paper
+from app.papers.verifying import verify_final
 
 router = APIRouter(tags=["past papers"])
 
@@ -676,4 +678,48 @@ def errata(
         generated_at=now,
         slides_checked=int(checked or 0),
         items=items,
+    )
+
+
+# -- ad-hoc answer check ---------------------------------------------------------------------
+
+
+@router.post("/courses/{course_id}/verify-answer")
+def verify_answer_endpoint(
+    course_id: uuid.UUID,
+    body: schemas.VerifyRequest,
+    db: DbSession,
+    user: CurrentUser,
+    services: ServicesDep,
+) -> schemas.VerifyResult:
+    """Check any question/answer pair with the verifier. Stores nothing, so demo courses
+    may use it too."""
+    course = get_owned_course(db, user, course_id, write=False)
+    course_uuid = course.id
+    context = body.context
+    if context is None:  # ground it in the course, like reference answers are
+        context = paper_answers.context_text(
+            paper_answers.retrieve(services, course_uuid, body.question[:1500], 6)
+        )
+    db.close()  # no transaction is held while the verifier calls the model
+    out = verify_final(
+        services,
+        course_id=course_uuid,
+        question=body.question,
+        final_answer=body.answer,
+        context=context,
+        independent_check=body.independent_check,
+    )
+    detail = out.detail or {}
+    verdict = out.verdict if out.verdict in ("agrees", "disagrees") else "unverifiable"
+    reason = out.reason
+    if not out.enabled and reason is None:
+        reason = "The verifier is switched off on this server (VERIFIER_ENABLED=false)."
+    return schemas.VerifyResult(
+        verdict=verdict,
+        reason=reason,
+        computed=out.computed,
+        corrected_answer=out.corrected,
+        solutions_agree=detail.get("solutions_agree"),
+        duration_ms=detail.get("duration_ms"),
     )

@@ -45,6 +45,16 @@ def list_slides(document_id: uuid.UUID, db: DbSession, user: CurrentUser) -> lis
     return [schemas.Slide.model_validate(s) for s in slides]
 
 
+@router.get("/slides/{slide_id}")
+def get_slide(slide_id: uuid.UUID, db: DbSession, user: CurrentUser) -> schemas.Slide:
+    slide = db.get(Slide, slide_id)
+    if slide is None:
+        raise HTTPException(status_code=404, detail="Slide not found.")
+    # Access is checked on the parent document (owner, or a demo course for reads).
+    get_owned_document(db, user, slide.document_id)
+    return schemas.Slide.model_validate(slide)
+
+
 # -- jobs ----------------------------------------------------------------------------------
 
 
