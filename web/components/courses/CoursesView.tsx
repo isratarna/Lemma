@@ -11,15 +11,24 @@ import { Button, ErrorMessage, Spinner, formatDate } from "@/components/ui";
 export function CoursesView() {
   const auth = useAuth();
   const me = useMe();
-  const canList = auth.status === "dev" || auth.status === "signed_in";
+  const isAnonymous = auth.status === "anonymous" || (auth.status === "dev" && me?.anonymous === true);
+  const canList = !isAnonymous && (auth.status === "dev" || auth.status === "signed_in");
   const courses = useResource<Course[]>(canList ? `courses:${auth.status}` : null, (signal) =>
     api.listCourses({ signal }),
   );
   const demoIds = me?.demo_course_ids ?? [];
+  const demoKey = demoIds.join(",");
+  const demos = useResource<Course[]>(demoKey ? `demo-courses:${demoKey}` : null, async (signal) => {
+    const list = await Promise.all(
+      demoIds.map((id) => api.getCourse(id, { signal, noLoginRedirect: true })),
+    );
+    return list;
+  });
   const ownIds = new Set((courses.data ?? []).map((c) => c.id));
   const demoToShow = demoIds.filter((id) => !ownIds.has(id));
+  const firstDemo = demos.data?.[0];
 
-  if (auth.status === "loading") {
+  if (auth.status === "loading" || (auth.status === "dev" && me === undefined)) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-10">
         <Spinner />
@@ -27,21 +36,40 @@ export function CoursesView() {
     );
   }
 
-  if (auth.status === "anonymous") {
+  if (isAnonymous) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Lemma</h1>
-        <p className="mt-1 max-w-xl text-fg-muted">
-          Upload your lecture slides and past papers. Lemma writes study notes that cite every slide, proves none
-          were skipped, and leaves room in the margins for your own notes.
+        <h1 className="text-3xl font-semibold tracking-tight">Lemma</h1>
+        <p className="mt-2 max-w-xl text-lg text-fg">
+          Study from your own slides. Miss nothing. Trust every answer.
         </p>
-        <Link
-          href="/login"
-          className="mt-5 inline-flex rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover"
-        >
-          Sign in to start
-        </Link>
-        <DemoCourses ids={demoIds} loading={me === undefined} title="Try the demo" />
+        <p className="mt-2 max-w-xl text-sm text-fg-muted">
+          Upload your lecture slides and past papers for exam triage by marks per hour, cited notes that prove no slide
+          was skipped, code-verified exam answers, and margin notes that stay yours.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {firstDemo ? (
+            <Link
+              href={`/courses/${encodeURIComponent(firstDemo.id)}`}
+              data-testid="try-demo"
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-hover"
+            >
+              Try the demo
+              <span aria-hidden>→</span>
+            </Link>
+          ) : demoKey && !demos.error ? (
+            <span className="inline-flex items-center rounded-md border border-line bg-surface px-4 py-2 text-sm text-fg-muted">
+              <Spinner label="Preparing demo" />
+            </span>
+          ) : null}
+          <Link
+            href="/login"
+            className="inline-flex items-center rounded-md border border-line bg-surface px-4 py-2 text-sm font-medium text-fg hover:border-line-strong hover:bg-surface-muted"
+          >
+            {demoKey ? "Sign in to upload your own" : "Sign in to start"}
+          </Link>
+        </div>
+        <DemoCourses ids={demoIds} loading={me === undefined} demos={demos} title="Interactive demo" />
       </div>
     );
   }
@@ -105,36 +133,47 @@ export function CoursesView() {
         </>
       )}
 
-      {demoToShow.length > 0 && <DemoCourses ids={demoToShow} loading={false} title="Demo courses" />}
+      {demoToShow.length > 0 && <DemoCourses ids={demoToShow} loading={false} demos={demos} title="Demo courses" />}
     </div>
   );
 }
 
-function DemoCourses({ ids, loading, title }: { ids: string[]; loading: boolean; title: string }) {
-  const key = ids.join(",");
-  const demos = useResource<Course[]>(key ? `demo-courses:${key}` : null, async (signal) => {
-    const list = await Promise.all(
-      ids.map((id) => api.getCourse(id, { signal, noLoginRedirect: true }).catch(() => null)),
-    );
-    return list.filter((c): c is Course => c !== null);
-  });
-  if (loading) return null;
-  if (!key) return null;
+function DemoCourses({
+  ids,
+  loading,
+  demos,
+  title,
+}: {
+  ids: string[];
+  loading: boolean;
+  demos: { data: Course[] | undefined; error: unknown; reload: () => void };
+  title: string;
+}) {
+  if (loading || ids.length === 0) return null;
+  const visible = (demos.data ?? []).filter((c) => ids.includes(c.id));
   return (
     <section aria-labelledby="demo-courses-heading" className="mt-10">
       <h2 id="demo-courses-heading" className="text-sm font-semibold uppercase tracking-wide text-fg-muted">
         {title}
       </h2>
-      <p className="mt-1 text-sm text-fg-muted">Example courses you can look around in. You can&apos;t change them.</p>
-      {!demos.data ? (
+      <p className="mt-1 text-sm text-fg-muted">
+        Explore MIT OCW 6.041 immediately with no sign-up required.
+      </p>
+      {demos.error && !demos.data ? (
+        <div className="mt-3">
+          <ErrorMessage onRetry={demos.reload}>
+            {errorMessage(demos.error, "Couldn't load the demo courses.")}
+          </ErrorMessage>
+        </div>
+      ) : !demos.data ? (
         <div className="mt-3">
           <Spinner label="Loading demo courses" />
         </div>
-      ) : demos.data.length === 0 ? (
+      ) : visible.length === 0 ? (
         <p className="mt-3 text-sm text-fg-muted">The demo isn&apos;t available right now.</p>
       ) : (
         <ul className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-          {demos.data.map((c) => (
+          {visible.map((c) => (
             <li key={c.id}>
               <Link
                 href={`/courses/${encodeURIComponent(c.id)}`}

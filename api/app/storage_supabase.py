@@ -3,19 +3,20 @@
 Production runs the API and the worker on separate machines, so uploads must live in
 shared object storage, not on one machine's disk. This talks to the Storage REST API of
 the Supabase project with the service-role key (server side only; the bucket stays
-private and the browser never gets a storage URL). ``local_path`` is ``None``, so
-``GET /documents/{id}/file`` streams the PDF (no HTTP Range support; pdf.js then loads the
-whole file, which is fine at the 50 MB upload cap).
+private and the browser never gets a storage URL). ``local_path`` is ``None``, and
+:meth:`SupabaseStorage.open_range` forwards HTTP ``Range`` requests so ``GET /documents/{id}/file``
+serves ``206 Partial Content`` to PDF.js without buffering the whole object.
 
-Wiring: ``app.services.build_services`` (the worker) calls ``make_storage(settings)``.
-``app.main`` must do the same for ``app.state.storage`` (it still builds ``LocalStorage``
-directly); until it does, STORAGE_BACKEND=supabase only affects the worker.
+Wiring: ``app.main`` (``app.state.storage``) and ``app.services.build_services`` (the
+worker) both call ``make_storage(settings)`` so API and worker share Supabase Storage when
+``STORAGE_BACKEND=supabase``.
 
 Missing objects: storage-api answers 400 (with ``statusCode: "404"``) or 404; both mean
 "not found" here. Any other error status raises ``httpx.HTTPStatusError``.
 """
 
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import quote
@@ -85,6 +86,40 @@ class SupabaseStorage:
             return False
         response.raise_for_status()
         return True
+
+    def size(self, key: str) -> int | None:
+        """Total byte size from HEAD Content-Length, or None if not advertised."""
+        response = self._client.head(self._object_url(key), headers=self._headers)
+        if response.status_code in (400, 404):
+            raise FileNotFoundError(key)
+        response.raise_for_status()
+        raw = response.headers.get("content-length")
+        return int(raw) if raw and raw.isdigit() else None
+
+    def open_range(self, key: str, start: int, end: int) -> Iterator[bytes]:
+        """Stream an inclusive byte range ``bytes=start-end`` from the object."""
+        with self._client.stream(
+            "GET",
+            self._object_url(key),
+            headers=self._headers | {"Range": f"bytes={start}-{end}"},
+        ) as res:
+            if res.status_code in (400, 404):
+                raise FileNotFoundError(key)
+            res.raise_for_status()
+            if res.status_code == 206:
+                yield from res.iter_bytes()
+            else:
+                # Defensive fallback if an intermediary ignores Range and sends 200 OK.
+                pos = 0
+                for chunk in res.iter_bytes():
+                    c_start = pos
+                    c_end = pos + len(chunk) - 1
+                    pos += len(chunk)
+                    if c_end < start:
+                        continue
+                    if c_start > end:
+                        break
+                    yield chunk[max(0, start - c_start) : min(len(chunk), end - c_start + 1)]
 
     def local_path(self, key: str) -> Path | None:
         return None

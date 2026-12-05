@@ -8,10 +8,14 @@ export interface IssueGroup {
 }
 
 /** Open issues grouped by deck (in first-seen order), each deck's issues by slide number. */
-export function groupIssues(items: readonly SlideIssue[]): IssueGroup[] {
+export function groupIssues(
+  items: readonly SlideIssue[],
+  { includeDismissed = false }: { includeDismissed?: boolean } = {},
+): IssueGroup[] {
   const groups = new Map<string, IssueGroup>();
   for (const issue of items) {
-    if (issue.dismissed) continue;
+    const isDismissed = issue.dismissed || issue.status === "dismissed";
+    if (!includeDismissed && isDismissed) continue;
     const g = groups.get(issue.document_id) ?? {
       documentId: issue.document_id,
       filename: issue.filename,

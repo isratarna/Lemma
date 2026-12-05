@@ -48,7 +48,13 @@ def test_get_single_slide(client: TestClient) -> None:
     assert one.status_code == 200, one.text
     assert one.json() == slides[1]
 
+    img = client.get(f"/slides/{slides[1]['id']}/image")
+    assert img.status_code == 200, img.text
+    assert img.headers["content-type"] == "image/png"
+    assert img.content.startswith(b"\x89PNG")
+
     assert client.get(f"/slides/{uuid.uuid4()}").status_code == 404
+    assert client.get(f"/slides/{uuid.uuid4()}/image").status_code == 404
 
 
 def test_get_single_slide_is_scoped(client: TestClient) -> None:
@@ -67,6 +73,7 @@ def test_get_single_slide_is_scoped(client: TestClient) -> None:
         session.commit()
         slide_id = slide.id
     assert client.get(f"/slides/{slide_id}").status_code == 404
+    assert client.get(f"/slides/{slide_id}/image").status_code == 404
 
 
 def test_verify_answer_endpoint(client: TestClient) -> None:
@@ -78,8 +85,14 @@ def test_verify_answer_endpoint(client: TestClient) -> None:
 
     wrong = client.post(url, json={"question": question, "answer": "7"})
     assert wrong.status_code == 200, wrong.text
-    assert wrong.json()["verdict"] == "disagrees"
-    assert wrong.json()["corrected_answer"] == "6"
+    wrong_body = wrong.json()
+    assert wrong_body["verdict"] == "disagrees"
+    assert wrong_body["corrected_answer"] == "6"
+    assert wrong_body["program"] is not None
+    assert "computed" in wrong_body["program"]
+    assert wrong_body["output"] is not None
+    assert '"value": 6' in wrong_body["output"]
+    assert wrong_body["attempts"] >= 1
 
     right = client.post(url, json={"question": question, "answer": "6", "context": "C(4,2)"})
     assert right.json()["verdict"] == "agrees"

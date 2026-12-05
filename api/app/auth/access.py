@@ -27,6 +27,8 @@ class Access:
     #: The request method is a read (GET/HEAD/OPTIONS).
     read_request: bool
     demo_course_ids: frozenset[uuid.UUID]
+    #: Whole deployment is locked to demo-only reads + stateless demo checks (blocks uploads).
+    demo_only: bool = False
 
 
 def attach(user: User, access: Access) -> User:

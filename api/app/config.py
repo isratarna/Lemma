@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parent.parent
@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     # Server-side fallback: a declined Sonnet request is re-run on another model.
     # Off by default so evaluation numbers come from one known model.
     ai_server_fallbacks: bool = False
+    # Hard circuit breakers checked by TrackedLLM before any uncached model call.
+    ai_spend_cap_usd: Annotated[float | None, Field(ge=0)] = None
+    ai_call_cap: Annotated[int | None, Field(ge=0)] = None
+    ai_daily_spend_cap_usd: Annotated[float | None, Field(ge=0)] = None
+    ai_daily_call_cap: Annotated[int | None, Field(ge=0)] = None
+    # Per-IP HTTP rate limits on AI/token-spending endpoints (0 disables that window).
+    ai_rate_limit_per_minute: Annotated[int, Field(ge=0)] = 30
+    ai_rate_limit_per_hour: Annotated[int, Field(ge=0)] = 200
 
     # --- Free / local backends (app/ai/openai_compat.py, AI_PROVIDER=openai_compat) ---
     # Comma-separated, in fallback order. Known: gemini, groq, openrouter, github, ollama.
@@ -105,6 +113,9 @@ class Settings(BaseSettings):
     # Public demo: anonymous GETs may read these courses; every write on them is 403.
     # Comma-separated or a JSON list of course UUIDs.
     demo_course_ids: Annotated[list[uuid.UUID], NoDecode] = []
+    # Lock down a public demo server (e.g. single-VM Plan B): blocks course creation,
+    # document uploads and persistent writes while keeping read/stateless demo checks live.
+    demo_only: bool = False
 
     # --- PPTX conversion (app/convert) ---
     # Converter name: "soffice" (LibreOffice headless). Tests register fakes.

@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy import select
 
 from app import schemas
@@ -13,6 +13,7 @@ from app.models import Document, NoteSection, Slide
 from app.notes.coverage import CoverageReport, SlideGap, SlideInfo
 from app.notes.generate import coverage_from_sections
 from app.notes.jobs import enqueue_notes
+from app.rate_limit import limit_ai_requests
 
 router = APIRouter(prefix="/courses/{course_id}", tags=["study notes"])
 
@@ -64,7 +65,11 @@ def _report(course_id: uuid.UUID, report: CoverageReport) -> schemas.Coverage:
     )
 
 
-@router.post("/study-notes/generate", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/study-notes/generate",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def generate(
     course_id: uuid.UUID,
     db: DbSession,

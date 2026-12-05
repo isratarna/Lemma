@@ -2,6 +2,7 @@
 
 import uuid
 
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -122,6 +123,34 @@ def test_two_column_single_slide_is_not_split(client: TestClient, course: dict) 
     assert slides[0]["title"] == "Discrete versus continuous random variables"
     assert "Binomial" in slides[0]["text"]
     assert "Normal" in slides[0]["text"]
+
+
+def test_batched_frame_paths_and_cross_column_isolation(client: TestClient, course: dict) -> None:
+    doc_pdf = pymupdf.open()
+    page = doc_pdf.new_page(width=792, height=612)
+    shape = page.new_shape()
+    rects = [
+        pymupdf.Rect(24, 20, 390, 304),
+        pymupdf.Rect(402, 20, 768, 304),
+        pymupdf.Rect(24, 308, 390, 592),
+        pymupdf.Rect(402, 308, 768, 592),
+    ]
+    for r in rects:
+        shape.draw_rect(r)
+    shape.finish(color=(0.5, 0.5, 0.5), width=0.8)
+    shape.commit()
+    for i, r in enumerate(rects, start=1):
+        # Put closely aligned text at the same y across left/right cells so MuPDF could merge.
+        page.insert_text((r.x0 + 20, r.y0 + 36), f"Slide title {i}", fontsize=11)
+        page.insert_text((r.x0 + 20, r.y0 + 56), f"unique_token_{i}", fontsize=10)
+
+    doc = upload(client, course, doc_pdf.tobytes())
+    slides = slides_of(client, doc)
+    assert len(slides) == 4
+    for i, s in enumerate(slides, start=1):
+        assert s["title"] == f"Slide title {i}"
+        assert f"unique_token_{i}" in s["text"]
+        assert all(f"unique_token_{j}" not in s["text"] for j in range(1, 5) if j != i)
 
 
 def test_past_paper_pages_are_not_split(client: TestClient, course: dict) -> None:

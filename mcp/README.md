@@ -146,7 +146,7 @@ Slides are cited as `deck.pdf#12`, and every slide result carries a deep link
 | `get_job_status` | Follow a job a tool started and did not wait for |
 | `list_slides`, `get_slide`, `search_course` | Read slides (full text and deep link) and search the course |
 | `list_topics`, `generate_study_notes`, `get_study_notes`, `check_coverage` | Topics, cited study notes, and the proof of which slides they miss |
-| `verify_answer` | Re-compute a numerical answer with code (**needs a backend endpoint, see below**) |
+| `verify_answer` | Re-compute a numerical answer with code (`POST /courses/{course_id}/verify-answer`) |
 | `list_past_papers`, `get_questions`, `map_question_to_topics`, `past_paper_trends` | Exam data, topic mapping, trends and the prediction backtest |
 | `build_quiz`, `get_quiz`, `submit_answer` | Past-paper-style quizzes, graded and fed into mastery |
 | `set_exam_settings`, `get_study_plan`, `triage` | Day-by-day plan and "N hours left" ranking |
@@ -174,59 +174,6 @@ Behaviours worth knowing:
 | `lemma://courses` | The student's courses |
 | `lemma://courses/{course_id}/topics` | Topic list with the slides behind each topic (Markdown) |
 | `lemma://courses/{course_id}/study-notes` | The study notes with linked citations and the coverage gaps (Markdown) |
-
-## Backend endpoint needed: `verify_answer`
-
-The API has no endpoint that checks an arbitrary answer: the verifier only runs on reference
-answers (`POST /courses/{id}/answers`) and quiz attempts. `verify_answer` calls this proposed
-route, and until it exists the tool replies that the API does not support it yet:
-
-```
-POST /courses/{course_id}/verify-answer
-{ "question": str (1..4000), "answer": str (1..2000), "context": str | null,
-  "independent_check": bool = false }
--> 200 { "verdict": "agrees" | "disagrees" | "unverifiable",
-         "reason": str | null, "computed": str | null, "corrected_answer": str | null,
-         "solutions_agree": bool | null, "duration_ms": int | null }
-```
-
-It stores nothing, so it should be allowed on demo courses (`get_owned_course(..., write=False)`).
-A reference implementation on top of the existing helpers (not applied; it belongs in
-`api/app/routers/papers.py` plus a schema):
-
-```python
-@router.post("/courses/{course_id}/verify-answer")
-def verify_answer_endpoint(
-    course_id: uuid.UUID,
-    body: schemas.VerifyRequest,
-    db: DbSession,
-    user: CurrentUser,
-    services: ServicesDep,
-) -> schemas.VerifyResult:
-    course = get_owned_course(db, user, course_id, write=False)
-    context = body.context
-    if context is None:  # ground it in the course, like reference answers are
-        context = answers.context_text(
-            answers.retrieve(services, course.id, body.question[:1500], 6)
-        )
-    out = verify_final(
-        services,
-        course_id=course.id,
-        question=body.question,
-        final_answer=body.answer,
-        context=context,
-        independent_check=body.independent_check,
-    )
-    detail = out.detail or {}
-    return schemas.VerifyResult(
-        verdict=out.verdict or "unverifiable",  # None: verifier off, or prose answer
-        reason=out.reason,
-        computed=out.computed,
-        corrected_answer=out.corrected,
-        solutions_agree=detail.get("solutions_agree"),
-        duration_ms=detail.get("duration_ms"),
-    )
-```
 
 ## Development
 

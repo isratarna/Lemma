@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <rect width="1600" height="900" fill="#0f172a"/>
+
+  <!-- Subtle Grid / Header -->
+  <text x="48" y="64" font-size="34" font-weight="800" fill="#f8fafc">Lemma Architecture — Zero-Gap Grounding, Blind Code Verification &amp; Exam Triage</text>
+  <text x="48" y="96" font-size="16" fill="#94a3b8">End-to-end pipeline backing the MIT OCW 6.041 demo (Next.js 16 + FastAPI + SQLAlchemy / Postgres + pgvector + Isolated Sandbox)</text>
+
+  <!-- Pillar 1: DB-Backed Job Queue -->
+  <rect x="48" y="132" width="356" height="470" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <rect x="48" y="132" width="356" height="48" rx="14" fill="#0f766e"/>
+  <rect x="48" y="164" width="356" height="16" fill="#0f766e"/>
+  <text x="72" y="164" font-size="18" font-weight="700" fill="#ffffff">1. DB-Backed Job Queue</text>
+
+  <g font-size="14" fill="#e2e8f0">
+    <text x="72" y="212" font-weight="700" fill="#5eead4">Zero-Redis Transactional Claims</text>
+    <text x="72" y="236">• Same schema on SQLite &amp; Postgres</text>
+    <text x="72" y="258">• Postgres: SELECT ... FOR UPDATE</text>
+    <text x="84" y="278" fill="#cbd5e1">SKIP LOCKED across workers</text>
+    <text x="72" y="302">• SQLite: conditional lease CAS</text>
+
+    <rect x="72" y="324" width="308" height="104" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="88" y="348" font-size="13" font-weight="700" fill="#99f6e4">Leases, Backoff &amp; Spend Guard</text>
+    <text x="88" y="370" font-size="12.5" fill="#cbd5e1">1. Lease expiry re-queues crashed jobs</text>
+    <text x="88" y="390" font-size="12.5" fill="#cbd5e1">2. Content-hash cache (llm_cache)</text>
+    <text x="88" y="410" font-size="12.5" fill="#cbd5e1">3. Daily/total SpendCapExceeded fails</text>
+
+    <text x="72" y="458" font-weight="700" fill="#5eead4">Public Guardrails</text>
+    <text x="72" y="482">• Per-IP sliding-window rate limits</text>
+    <text x="72" y="504">• Daily USD/call caps on TrackedLLM</text>
+    <text x="72" y="526">• HTTP Range PDFs (local &amp; Supabase)</text>
+    <text x="72" y="548">• Read-only demo allowlists stateless</text>
+    <text x="84" y="568" fill="#cbd5e1">verify-answer &amp; note-check/preview</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="408" y1="365" x2="432" y2="365" stroke="#14b8a6" stroke-width="3"/>
+  <polygon points="432,358 446,365 432,372" fill="#14b8a6"/>
+
+  <!-- Pillar 2: Slide Grounding & Coverage -->
+  <rect x="448" y="132" width="356" height="470" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <rect x="448" y="132" width="356" height="48" rx="14" fill="#0284c7"/>
+  <rect x="448" y="164" width="356" height="16" fill="#0284c7"/>
+  <text x="472" y="164" font-size="18" font-weight="700" fill="#ffffff">2. Grounding &amp; Coverage</text>
+
+  <g font-size="14" fill="#e2e8f0">
+    <text x="472" y="212" font-weight="700" fill="#7dd3fc">Layout Split + Hybrid Search</text>
+    <text x="472" y="236">• Vector paths + gutter column split</text>
+    <text x="472" y="258">• Line-clipped bbox OCR if &lt;12 chars</text>
+    <text x="472" y="280">• RRF hybrid search: BM25 + embeddings</text>
+    <text x="484" y="300" fill="#cbd5e1">(pgvector in prod, SQLite locally)</text>
+
+    <rect x="472" y="324" width="308" height="114" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="488" y="348" font-size="13" font-weight="700" fill="#bae6fd">Deterministic Audit (No Self-Grading)</text>
+    <text x="488" y="370" font-size="12.5" fill="#cbd5e1">• Uncited bullets dropped server-side</text>
+    <text x="488" y="390" font-size="12.5" fill="#cbd5e1">• 4 buckets: cited, skipped, no_text,</text>
+    <text x="498" y="408" font-size="12.5" fill="#cbd5e1">missing (6.041: 0 missing / 100%)</text>
+    <text x="488" y="428" font-size="12.5" fill="#cbd5e1">• Note checker never edits margin_notes</text>
+
+    <text x="472" y="468" font-weight="700" fill="#7dd3fc">Strict Verification Contract</text>
+    <text x="472" y="492">• Every study note bullet flashes its</text>
+    <text x="484" y="512" fill="#cbd5e1">exact slide bounding box in PDF.js</text>
+    <text x="472" y="536">• Skipped admin/blank-example slides</text>
+    <text x="484" y="556" fill="#cbd5e1">carry explicit auditable reasons</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="808" y1="365" x2="832" y2="365" stroke="#38bdf8" stroke-width="3"/>
+  <polygon points="832,358 846,365 832,372" fill="#38bdf8"/>
+
+  <!-- Pillar 3: Isolated Code Verifier Sandbox -->
+  <rect x="848" y="132" width="356" height="470" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <rect x="848" y="132" width="356" height="48" rx="14" fill="#7c3aed"/>
+  <rect x="848" y="164" width="356" height="16" fill="#7c3aed"/>
+  <text x="872" y="164" font-size="18" font-weight="700" fill="#ffffff">3. Blind Verifier Sandbox</text>
+
+  <g font-size="14" fill="#e2e8f0">
+    <text x="872" y="212" font-weight="700" fill="#c4b5fd">No Sycophancy By Construction</text>
+    <text x="872" y="236">1. Parser checks numeric/symbolic shape</text>
+    <text x="872" y="258">2. Code-writer LLM sees ONLY the</text>
+    <text x="884" y="278" fill="#cbd5e1">question + context (NEVER candidate)</text>
+    <text x="872" y="302">3. Crash tracebacks retry (up to 2x)</text>
+
+    <rect x="872" y="324" width="308" height="114" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="888" y="348" font-size="13" font-weight="700" fill="#ddd6fe">Isolation Boundary (Zero Docker Sock)</text>
+    <text x="888" y="370" font-size="12.5" fill="#cbd5e1">• Prod refuses LocalSubprocessSandbox</text>
+    <text x="888" y="390" font-size="12.5" fill="#cbd5e1">• Remote TLS dockerd + gVisor runsc</text>
+    <text x="888" y="410" font-size="12.5" fill="#cbd5e1">• --network none --read-only, 512MB</text>
+    <text x="888" y="430" font-size="12.5" fill="#cbd5e1">• 1 CPU, 64 PIDs, 10s wall cap</text>
+
+    <text x="872" y="468" font-weight="700" fill="#c4b5fd">Safe Comparison &amp; Slide Errata</text>
+    <text x="872" y="492">• Rounding &amp; unit tolerances + SymPy</text>
+    <text x="872" y="514">• Errors stay "unverifiable", not wrong</text>
+    <text x="872" y="536">• Same sandbox checks slide formulas</text>
+    <text x="884" y="556" fill="#cbd5e1">&amp; flags numeric slide errata w/ crops</text>
+  </g>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="1208" y1="365" x2="1232" y2="365" stroke="#a78bfa" stroke-width="3"/>
+  <polygon points="1232,358 1246,365 1232,372" fill="#a78bfa"/>
+
+  <!-- Pillar 4: BKT + FSRS + Exam Triage -->
+  <rect x="1248" y="132" width="304" height="470" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <rect x="1248" y="132" width="304" height="48" rx="14" fill="#d97706"/>
+  <rect x="1248" y="164" width="304" height="16" fill="#d97706"/>
+  <text x="1272" y="164" font-size="18" font-weight="700" fill="#ffffff">4. BKT / FSRS &amp; Triage</text>
+
+  <g font-size="14" fill="#e2e8f0">
+    <text x="1272" y="212" font-weight="700" fill="#fcd34d">Past-Paper Exam Intelligence</text>
+    <text x="1272" y="236">• LLM tree segmenter (+ regex guard)</text>
+    <text x="1272" y="258">• Maps questions to course topics</text>
+    <text x="1272" y="280">• Recency-weighted mark share &amp;</text>
+    <text x="1284" y="300" fill="#cbd5e1">rising/falling trend detection</text>
+
+    <rect x="1272" y="324" width="256" height="114" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="1286" y="348" font-size="13" font-weight="700" fill="#fde68a">Learner State Models</text>
+    <text x="1286" y="370" font-size="12.5" fill="#cbd5e1">• 4-param BKT updates P(L) per</text>
+    <text x="1296" y="388" font-size="12.5" fill="#cbd5e1">quiz attempt</text>
+    <text x="1286" y="408" font-size="12.5" fill="#cbd5e1">• FSRS schedules spaced review</text>
+    <text x="1296" y="426" font-size="12.5" fill="#cbd5e1">of wrong answers &amp; note flaws</text>
+
+    <text x="1272" y="468" font-weight="700" fill="#fcd34d">"Exam in N Hours" Triage</text>
+    <text x="1272" y="492">• Ranks topics by expected</text>
+    <text x="1284" y="512" fill="#cbd5e1">marks gained per hour</text>
+    <text x="1272" y="536">• Draws budget cut-off line</text>
+    <text x="1272" y="558">• Direct link to topic notes</text>
+  </g>
+
+  <!-- Bottom Deployment & Proof Strip -->
+  <rect x="48" y="632" width="1504" height="224" rx="14" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="76" y="668" font-size="18" font-weight="700" fill="#f8fafc">Production Topology &amp; Verified Proof (MIT OCW 6.041 Quiz 1 Slice, n = 19, 2026-12-04)</text>
+
+  <!-- Left half: Topology -->
+  <rect x="76" y="688" width="760" height="146" rx="10" fill="#0f172a" stroke="#334155"/>
+  <text x="96" y="714" font-size="13.5" font-weight="700" fill="#5eead4">Deployment Stack (Plan A: Vercel + Fly.io + Supabase + TLS Sandbox | Plan B: Compose DEMO_ONLY)</text>
+
+  <!-- Crisp Topology Boxes -->
+  <rect x="96" y="728" width="150" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="171" y="746" font-size="11.5" font-weight="700" fill="#f8fafc" text-anchor="middle">Browser (Next.js 16)</text>
+  <text x="171" y="761" font-size="10.5" fill="#94a3b8" text-anchor="middle">PDF.js HTTP Range</text>
+
+  <line x1="246" y1="748" x2="274" y2="748" stroke="#5eead4" stroke-width="2"/>
+  <polygon points="274,744 282,748 274,752" fill="#5eead4"/>
+
+  <rect x="282" y="728" width="166" height="40" rx="6" fill="#1e293b" stroke="#0d9488"/>
+  <text x="365" y="746" font-size="11.5" font-weight="700" fill="#f8fafc" text-anchor="middle">Fly Web (FastAPI)</text>
+  <text x="365" y="761" font-size="10.5" fill="#99f6e4" text-anchor="middle">IP RateLimit + SpendCap</text>
+
+  <line x1="448" y1="748" x2="476" y2="748" stroke="#5eead4" stroke-width="2"/>
+  <polygon points="476,744 484,748 476,752" fill="#5eead4"/>
+
+  <rect x="484" y="728" width="164" height="40" rx="6" fill="#1e293b" stroke="#38bdf8"/>
+  <text x="566" y="746" font-size="11.5" font-weight="700" fill="#f8fafc" text-anchor="middle">Supabase Postgres</text>
+  <text x="566" y="761" font-size="10.5" fill="#bae6fd" text-anchor="middle">pgvector + Auth + Bucket</text>
+
+  <line x1="648" y1="748" x2="676" y2="748" stroke="#38bdf8" stroke-width="2"/>
+  <polygon points="676,744 684,748 676,752" fill="#38bdf8"/>
+
+  <rect x="684" y="728" width="136" height="40" rx="6" fill="#1e293b" stroke="#a78bfa"/>
+  <text x="752" y="746" font-size="11.5" font-weight="700" fill="#f8fafc" text-anchor="middle">Worker + Sandbox</text>
+  <text x="752" y="761" font-size="10.5" fill="#ddd6fe" text-anchor="middle">SKIP LOCKED / gVisor</text>
+
+  <text x="96" y="794" font-size="11.5" fill="#cbd5e1">• Fly Web (512 MB, auto-stop) + Worker (1 GB, LibreOffice + OCR) share zero local disk in Plan A (Supabase Storage Range reads).</text>
+  <text x="96" y="814" font-size="11.5" fill="#94a3b8">• MCP Server (mcp/ · 26 tools, stdio &amp; HTTP) connects Claude Code, Codex, Claude Desktop &amp; Gemini CLI directly to the API.</text>
+
+  <!-- Right half: Proof metrics -->
+  <rect x="856" y="688" width="668" height="142" rx="10" fill="#0f172a" stroke="#0f766e"/>
+  <text x="876" y="716" font-size="14" font-weight="700" fill="#5eead4">Measured Impact on 6.041 (gemini-3.1-flash-lite QA / 3.5-flash-lite course)</text>
+  <text x="876" y="746" font-size="14" font-weight="700" fill="#ffffff">94.7% (18/19)</text>
+  <text x="996" y="746" font-size="13" fill="#cbd5e1">Lemma (RAG + Verifier) vs 89.5% Plain Chat (+5.2 pts; +10.5 vs No-RAG)</text>
+  <text x="876" y="774" font-size="14" font-weight="700" fill="#ffffff">100% Accounted</text>
+  <text x="996" y="774" font-size="13" fill="#cbd5e1">61.2% cited + 38.8% skipped w/ reason = 0 missing (Plain chat missed 20/49)</text>
+  <text x="876" y="802" font-size="14" font-weight="700" fill="#ffffff">$0.00 / Course</text>
+  <text x="996" y="802" font-size="13" fill="#cbd5e1">Free tier (1.19M in / 114k out tokens); Verifier caught Fa10 1.8: 81/286 → 27/101</text>
+</svg>

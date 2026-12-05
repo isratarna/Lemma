@@ -10,8 +10,8 @@ const TONE: Record<VerifierKind, BadgeTone> = {
 };
 
 const MARK: Record<VerifierKind, string> = {
-  verified: "✓",
-  disagrees: "≠",
+  verified: "✅",
+  disagrees: "❌",
   unverifiable: "?",
   unchecked: "–",
 };

@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="580" viewBox="0 0 1280 580" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <rect width="1280" height="580" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <text x="32" y="40" font-size="22" font-weight="700" fill="#0f172a">Lemma Evaluation Proof — MIT OCW 6.041 (5 Decks / 49 Slides, 3 Quiz 1 Exams)</text>
+  <text x="32" y="64" font-size="13" fill="#475569">Gold set: n = 19 numeric questions (Spring 2009 + Fall 2010, by rule)  |  Models: gemini-3.1-flash-lite (QA arms), gemini-3.5-flash-lite (course)  |  Date: 2026-12-04</text>
+
+  <!-- Left Card: Answer Correctness -->
+  <rect x="28" y="84" width="738" height="468" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="50" y="114" font-size="16" font-weight="700" fill="#0f172a">1. Answer Correctness (2x2 RAG x Verifier vs Plain Chat)</text>
+  <text x="50" y="135" font-size="12" fill="#64748b">Bars show % matching OCW gold (n = 19); whiskers show 95% Wilson CI. Plain chat receives the entire course (44,609 chars).</text>
+
+  <!-- Gridlines: x=260 (0%) to x=690 (100%), width = 430px -> 1% = 4.3px -->
+  <g stroke="#f1f5f9" stroke-width="1">
+    <line x1="260" y1="152" x2="260" y2="392"/>
+    <line x1="346" y1="152" x2="346" y2="392"/>
+    <line x1="432" y1="152" x2="432" y2="392"/>
+    <line x1="518" y1="152" x2="518" y2="392"/>
+    <line x1="604" y1="152" x2="604" y2="392"/>
+    <line x1="690" y1="152" x2="690" y2="392"/>
+  </g>
+  <g font-size="11" fill="#64748b" text-anchor="middle">
+    <text x="260" y="408">0%</text>
+    <text x="346" y="408">20%</text>
+    <text x="432" y="408">40%</text>
+    <text x="518" y="408">60%</text>
+    <text x="604" y="408">80%</text>
+    <text x="690" y="408">100%</text>
+  </g>
+
+  <!-- Bar 1: Lemma (RAG + Verifier On) 94.7% (407.2px), CI [75.4, 99.1] -> x=[584.2, 686.1] -->
+  <text x="248" y="177" font-size="13" font-weight="700" fill="#0f172a" text-anchor="end">Lemma (RAG + Verifier On)</text>
+  <rect x="260" y="156" width="407.2" height="32" rx="5" fill="#0f766e"/>
+  <text x="272" y="177" font-size="13" font-weight="700" fill="#ffffff">94.7% (18/19)</text>
+  <line x1="584.2" y1="172" x2="686.1" y2="172" stroke="#0f172a" stroke-width="2"/>
+  <line x1="584.2" y1="166" x2="584.2" y2="178" stroke="#0f172a" stroke-width="2"/>
+  <line x1="686.1" y1="166" x2="686.1" y2="178" stroke="#0f172a" stroke-width="2"/>
+
+  <!-- Bar 2: Lemma (RAG + Verifier Off) 89.5% (384.9px), CI [68.6, 97.1] -> x=[555.0, 677.5] -->
+  <text x="248" y="223" font-size="13" font-weight="600" fill="#1e293b" text-anchor="end">Lemma (RAG + Verifier Off)</text>
+  <rect x="260" y="202" width="384.9" height="32" rx="5" fill="#14b8a6"/>
+  <text x="272" y="223" font-size="13" font-weight="700" fill="#ffffff">89.5% (17/19)</text>
+  <line x1="555.0" y1="218" x2="677.5" y2="218" stroke="#0f172a" stroke-width="2"/>
+  <line x1="555.0" y1="212" x2="555.0" y2="224" stroke="#0f172a" stroke-width="2"/>
+  <line x1="677.5" y1="212" x2="677.5" y2="224" stroke="#0f172a" stroke-width="2"/>
+
+  <!-- Bar 3: Plain Chat 89.5% (384.9px), CI [68.6, 97.1] -> x=[555.0, 677.5] -->
+  <text x="248" y="269" font-size="13" font-weight="600" fill="#1e293b" text-anchor="end">Plain Chat (Whole Course)</text>
+  <rect x="260" y="248" width="384.9" height="32" rx="5" fill="#64748b"/>
+  <text x="272" y="269" font-size="13" font-weight="700" fill="#ffffff">89.5% (17/19)</text>
+  <line x1="555.0" y1="264" x2="677.5" y2="264" stroke="#0f172a" stroke-width="2"/>
+  <line x1="555.0" y1="258" x2="555.0" y2="270" stroke="#0f172a" stroke-width="2"/>
+  <line x1="677.5" y1="258" x2="677.5" y2="270" stroke="#0f172a" stroke-width="2"/>
+
+  <!-- Bar 4: No RAG + Verifier On 84.2% (362.1px), CI [62.4, 94.5] -> x=[528.3, 666.4] -->
+  <text x="248" y="315" font-size="13" fill="#475569" text-anchor="end">No RAG + Verifier On</text>
+  <rect x="260" y="294" width="362.1" height="32" rx="5" fill="#94a3b8"/>
+  <text x="272" y="315" font-size="13" font-weight="700" fill="#ffffff">84.2% (16/19)</text>
+  <line x1="528.3" y1="310" x2="666.4" y2="310" stroke="#0f172a" stroke-width="2"/>
+  <line x1="528.3" y1="304" x2="528.3" y2="316" stroke="#0f172a" stroke-width="2"/>
+  <line x1="666.4" y1="304" x2="666.4" y2="316" stroke="#0f172a" stroke-width="2"/>
+
+  <!-- Bar 5: No RAG + Verifier Off 84.2% (362.1px), CI [62.4, 94.5] -->
+  <text x="248" y="361" font-size="13" fill="#475569" text-anchor="end">No RAG + Verifier Off</text>
+  <rect x="260" y="340" width="362.1" height="32" rx="5" fill="#cbd5e1"/>
+  <text x="272" y="361" font-size="13" font-weight="700" fill="#1e293b">84.2% (16/19)</text>
+  <line x1="528.3" y1="356" x2="666.4" y2="356" stroke="#0f172a" stroke-width="2"/>
+  <line x1="528.3" y1="350" x2="528.3" y2="362" stroke="#0f172a" stroke-width="2"/>
+  <line x1="666.4" y1="350" x2="666.4" y2="362" stroke="#0f172a" stroke-width="2"/>
+
+  <!-- Insights Box inside Left Card -->
+  <rect x="50" y="424" width="694" height="110" rx="8" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1"/>
+  <text x="66" y="446" font-size="12.5" font-weight="700" fill="#115e59">Key Ablation &amp; Error Findings:</text>
+  <text x="66" y="467" font-size="12" fill="#134e4a">• Verifier with RAG: +5.2 pts (caught &amp; fixed Fa10 1.8 from 81/286 to 27/101; 0 right answers overturned; 1 unverifiable).</text>
+  <text x="66" y="487" font-size="12" fill="#134e4a">• RAG + Verifier vs Plain Chat: +5.2 pts (vs No-RAG: +10.5 pts). Sp09 Q1e (1 of 2 plain-chat failures): plain chat returned</text>
+  <text x="66" y="504" font-size="12" fill="#134e4a">  un-evaluated C(48,22)/C(52,26), while No-RAG miscalculated 23/4998 and Lemma solved 46/833 cleanly.</text>
+  <text x="66" y="523" font-size="11.5" fill="#0f766e">• Note on Sp09 Q3f (2nd plain-chat failure): every arm &amp; verifier computed 11/3 (= 3.67); MIT OCW solution PDF has typo 11/12.</text>
+
+  <!-- Top Right Card: Slide Coverage -->
+  <rect x="786" y="84" width="466" height="232" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="808" y="114" font-size="16" font-weight="700" fill="#0f172a">2. Slide Coverage (49 Slides w/ Text)</text>
+  <text x="808" y="135" font-size="12" fill="#64748b">Lemma accounts for 100% of slides; Plain chat drops 20 silently.</text>
+
+  <!-- Coverage Bar 1: Lemma 61.22% cited (30) + 38.78% skipped (19) = 320px -->
+  <text x="808" y="176" font-size="13" font-weight="700" fill="#0f172a">Lemma Notes</text>
+  <rect x="914" y="156" width="195.9" height="30" rx="4" fill="#0f766e"/>
+  <text x="1012" y="176" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">61.2% cited (30)</text>
+  <rect x="1110" y="156" width="124.0" height="30" rx="4" fill="#d97706"/>
+  <text x="1172" y="176" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">38.8% skip (19)</text>
+
+  <!-- Coverage Bar 2: Plain chat 59.2% cited (29) + 40.8% omitted (20) -->
+  <text x="808" y="226" font-size="13" font-weight="600" fill="#475569">Plain Chat</text>
+  <rect x="914" y="206" width="189.4" height="30" rx="4" fill="#64748b"/>
+  <text x="1008" y="226" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">59.2% cited (29)</text>
+  <rect x="1103.5" y="206" width="130.5" height="30" rx="4" fill="#ef4444"/>
+  <text x="1169" y="226" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">40.8% missed (20)</text>
+
+  <!-- Legend -->
+  <rect x="808" y="256" width="12" height="12" rx="2" fill="#0f766e"/>
+  <text x="826" y="267" font-size="11.5" fill="#334155">Cited in notes</text>
+  <rect x="920" y="256" width="12" height="12" rx="2" fill="#d97706"/>
+  <text x="938" y="267" font-size="11.5" fill="#334155">Skipped w/ reason</text>
+  <rect x="1056" y="256" width="12" height="12" rx="2" fill="#ef4444"/>
+  <text x="1074" y="267" font-size="11.5" fill="#334155">Silently missed</text>
+  <text x="808" y="297" font-size="12" font-weight="600" fill="#0f766e">Lemma missing: 0 of 49 (100% accounted for) | Invalid citations: 0</text>
+
+  <!-- Bottom Right Card: Cost & Telemetry -->
+  <rect x="786" y="334" width="466" height="218" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="808" y="364" font-size="16" font-weight="700" fill="#0f172a">3. Cost &amp; Latency Per Course Slice</text>
+  <text x="808" y="385" font-size="12" fill="#64748b">MIT 6.041 slice: 5 decks (49 slides) + 3 Quiz 1 papers (free-tier Gemini).</text>
+
+  <rect x="808" y="400" width="422" height="134" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="822" y="424" font-size="12.5" font-weight="700" fill="#0f172a">Course Processing Cost (All Pipeline Jobs):</text>
+  <text x="1216" y="424" font-size="12.5" font-weight="700" fill="#0f766e" text-anchor="end">$0.00 (Free Tier)</text>
+  <text x="822" y="443" font-size="11.5" fill="#475569">899 calls  |  1,185,698 input / 114,077 output tokens  |  1,448.15 s wall time</text>
+
+  <line x1="822" y1="457" x2="1216" y2="457" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="822" y="478" font-size="12.5" font-weight="700" fill="#0f172a">Phase 3 Eval Spend (n = 19 x 5 Arms + Baseline):</text>
+  <text x="1216" y="478" font-size="12.5" font-weight="700" fill="#0f766e" text-anchor="end">$0.00 (Free Tier)</text>
+  <text x="822" y="497" font-size="11.5" fill="#475569">139 calls  |  465,638 input / 57,918 output tokens  |  616.61 s latency</text>
+
+  <line x1="822" y1="510" x2="1216" y2="510" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="822" y="527" font-size="11.5" fill="#475569">Search: local hashed embedder (512-d)  |  Sandbox: LocalSubprocessSandbox</text>
+</svg>

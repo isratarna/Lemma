@@ -26,6 +26,7 @@ from fastapi import BackgroundTasks
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app.ai.base import SpendCapExceeded
 from app.models import Job, utcnow
 from app.services import Services
 
@@ -242,7 +243,7 @@ def execute(services: Services, job_id: uuid.UUID) -> bool:
         handler(ctx)
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS]
-        final = ctx.is_last_attempt or handler is None
+        final = ctx.is_last_attempt or handler is None or isinstance(exc, SpendCapExceeded)
         log.warning(
             "Job %s (%s) attempt %d/%d failed: %s",
             ctx.job_id,

@@ -125,6 +125,21 @@ def _targets_demo_course(request: Request, db: Session, demo: frozenset[uuid.UUI
     return False
 
 
+_ANON_DEMO_STATELESS_POST_ROUTES = frozenset(
+    {
+        "/courses/{course_id}/verify-answer",
+        "/documents/{document_id}/note-check/preview",
+    }
+)
+
+
+def _is_anon_demo_stateless_post(request: Request) -> bool:
+    if request.method.upper() != "POST":
+        return False
+    route = request.scope.get("route")
+    return getattr(route, "path", None) in _ANON_DEMO_STATELESS_POST_ROUTES
+
+
 def get_current_user(request: Request, db: DbSession) -> User:
     """The user making the request, with its :class:`Access` attached (see module doc)."""
     settings: Settings = request.app.state.settings
@@ -133,15 +148,39 @@ def get_current_user(request: Request, db: DbSession) -> User:
 
     if settings.auth_mode == "dev":
         user = ensure_dev_user(db, settings.dev_user_email)
-        return attach(user, Access(anonymous=False, read_request=read, demo_course_ids=demo))
+        return attach(
+            user,
+            Access(
+                anonymous=False,
+                read_request=read,
+                demo_course_ids=demo,
+                demo_only=settings.demo_only,
+            ),
+        )
 
     token = _bearer_token(request)
     if token is None:
         if read and demo:
             return attach(
-                anonymous_user(), Access(anonymous=True, read_request=True, demo_course_ids=demo)
+                anonymous_user(),
+                Access(
+                    anonymous=True,
+                    read_request=True,
+                    demo_course_ids=demo,
+                    demo_only=settings.demo_only,
+                ),
             )
         if demo and _targets_demo_course(request, db, demo):
+            if _is_anon_demo_stateless_post(request):
+                return attach(
+                    anonymous_user(),
+                    Access(
+                        anonymous=True,
+                        read_request=False,
+                        demo_course_ids=demo,
+                        demo_only=settings.demo_only,
+                    ),
+                )
             # The demo is read-only for everyone; say so rather than "sign in".
             raise demo_read_only()
         raise unauthorized("Not authenticated", error=None)
@@ -155,7 +194,15 @@ def get_current_user(request: Request, db: DbSession) -> User:
             detail="Sign-in is temporarily unavailable; try again shortly.",
         ) from exc
     user = upsert_user(db, claims)
-    return attach(user, Access(anonymous=False, read_request=read, demo_course_ids=demo))
+    return attach(
+        user,
+        Access(
+            anonymous=False,
+            read_request=read,
+            demo_course_ids=demo,
+            demo_only=settings.demo_only,
+        ),
+    )
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -202,11 +249,26 @@ def is_demo_course(user: User, course_id: uuid.UUID) -> bool:
     return access is not None and course_id in access.demo_course_ids
 
 
+def demo_mode_locked() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="This deployment is in demo-only mode; uploads and edits are disabled.",
+    )
+
+
+def require_writes_enabled(user: User) -> None:
+    access = access_of(user)
+    if access is not None and access.demo_only:
+        raise demo_mode_locked()
+
+
 def check_course_access(
     user: User, course: Course, *, write: bool | None = None, what: str = "Course"
 ) -> Course:
     """Return ``course`` if this request may use it; raise 403/404 (401 anonymous) if not."""
     access = access_of(user)
+    if access is not None and access.demo_only and _is_write(access, write):
+        raise demo_mode_locked()
     if access is not None and course.id in access.demo_course_ids:
         if _is_write(access, write):
             raise demo_read_only()

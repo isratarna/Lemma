@@ -117,3 +117,29 @@ export function backfilledSlideIds(topics: readonly { backfilled_slide_ids?: str
   for (const t of topics) for (const id of t.backfilled_slide_ids ?? []) out.add(id);
   return out;
 }
+
+export type BucketKey = "cited" | "skipped" | "no_text" | "missing";
+
+export interface CoverageBucket {
+  key: BucketKey;
+  label: string;
+  count: number;
+  percent: number;
+  anchorId: string;
+}
+
+/** Four mutually exclusive buckets across all slides in the course. */
+export function coverageBuckets(c: Pick<Coverage, "generated" | "total_slides" | "slides_with_text" | "cited_slides" | "skipped" | "no_text" | "missing">): CoverageBucket[] {
+  const skipped = c.skipped.length;
+  const noText = c.no_text.length;
+  const cited = c.generated ? c.cited_slides : 0;
+  const missing = c.generated ? c.missing.length : Math.max(0, c.total_slides - skipped - noText);
+  const total = Math.max(c.total_slides, cited + skipped + noText + missing, 1);
+  const pct = (n: number) => (n / total) * 100;
+  return [
+    { key: "cited", label: "Cited", count: cited, percent: pct(cited), anchorId: "coverage-legend" },
+    { key: "skipped", label: "Skipped", count: skipped, percent: pct(skipped), anchorId: "gap-left-out-on-purpose" },
+    { key: "no_text", label: "No text", count: noText, percent: pct(noText), anchorId: "gap-slides-with-no-text" },
+    { key: "missing", label: "Missing", count: missing, percent: pct(missing), anchorId: "gap-missed-slides" },
+  ];
+}

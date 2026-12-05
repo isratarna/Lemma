@@ -415,7 +415,7 @@ def parse_expression(text: str) -> sp.Expr:  # noqa: PLR0912
 # --------------------------------------------------------------------------------------
 
 
-class _EvalError(ValueError):
+class _EvalError(AnswerParseError):
     pass
 
 
@@ -505,25 +505,33 @@ def evaluate(expr: sp.Basic, env: dict[str, complex]) -> complex:  # noqa: PLR09
             out *= a
         return out
     if expr.is_Pow:
+        if len(args) != 2:
+            raise _EvalError("power expects 2 arguments")
         return _pow(args[0], args[1])
     func = expr.func
     try:
         if func in _CMATH:
             if func is sp.log and len(args) == 2:
                 return cmath.log(args[0]) / cmath.log(args[1])
+            if len(args) != 1:
+                raise _EvalError(f"{func} expects 1 argument")
             return _CMATH[func](args[0])
-        if func is sp.Abs:
-            return complex(abs(args[0]))
-        if func is sp.floor:
-            return complex(math.floor(_real(args[0])))
-        if func is sp.ceiling:
-            return complex(math.ceil(_real(args[0])))
-        if func in (sp.sec, sp.csc, sp.cot):
+        if func in (sp.Abs, sp.floor, sp.ceiling, sp.sec, sp.csc, sp.cot, _fact):
+            if len(args) != 1:
+                raise _EvalError(f"{func} expects 1 argument")
+            if func is sp.Abs:
+                return complex(abs(args[0]))
+            if func is sp.floor:
+                return complex(math.floor(_real(args[0])))
+            if func is sp.ceiling:
+                return complex(math.ceil(_real(args[0])))
+            if func is _fact:
+                return complex(_gamma(_real(args[0]) + 1))
             base = {sp.sec: cmath.cos, sp.csc: cmath.sin, sp.cot: cmath.tan}[func](args[0])
             return 1 / base
-        if func is _fact:
-            return complex(_gamma(_real(args[0]) + 1))
         if func is _binom:
+            if len(args) != 2:
+                raise _EvalError("binomial expects 2 arguments")
             n, k = _real(args[0]), _real(args[1])
             if n.is_integer() and k.is_integer() and 0 <= n <= 1000:
                 return complex(math.comb(int(n), int(k)) if 0 <= k <= n else 0)

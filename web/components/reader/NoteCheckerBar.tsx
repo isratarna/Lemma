@@ -15,6 +15,9 @@ export function NoteCheckerBar({
   runner,
   counts,
   disabledReason,
+  previewMode = false,
+  previewBusy = false,
+  onInsertSample,
   showFeedback,
   onShowFeedback,
   showDismissed,
@@ -25,8 +28,11 @@ export function NoteCheckerBar({
   currentPage: number;
   runner: JobRunner;
   counts: FeedbackCounts;
-  /** Why checking is turned off (demo course, not signed in), or null. */
+  /** Why checking is turned off (e.g. notes failed to load), or null. */
   disabledReason: string | null;
+  previewMode?: boolean;
+  previewBusy?: boolean;
+  onInsertSample?: () => void;
   showFeedback: boolean;
   onShowFeedback: (v: boolean) => void;
   showDismissed: boolean;
@@ -35,6 +41,7 @@ export function NoteCheckerBar({
   error?: string | null;
 }) {
   const off = disabledReason !== null;
+  const checking = runner.active || previewBusy;
   const job: Job | null = runner.job;
   const summary: string[] = [];
   if (counts.issues > 0) summary.push(`${counts.issues} ${counts.issues === 1 ? "mistake" : "mistakes"}`);
@@ -46,12 +53,20 @@ export function NoteCheckerBar({
     <section aria-label="Note checker" data-testid="note-checker" className="border-t border-line bg-surface-muted/50 px-4 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="text-xs font-semibold tracking-wide text-fg-muted uppercase">Note checker</h2>
-        <Button onClick={() => onCheck(currentPage)} disabled={off || runner.active} title={disabledReason ?? undefined}>
-          Check my notes: page {currentPage}
+        <Button onClick={() => onCheck(currentPage)} disabled={off || checking} title={disabledReason ?? undefined}>
+          {previewBusy ? `Checking page ${currentPage}…` : `Check my notes: page ${currentPage}`}
         </Button>
-        <Button onClick={() => onCheck(null)} disabled={off || runner.active} title={disabledReason ?? undefined}>
-          Check all pages
-        </Button>
+        {!previewMode ? (
+          <Button onClick={() => onCheck(null)} disabled={off || checking} title={disabledReason ?? undefined}>
+            Check all pages
+          </Button>
+        ) : (
+          onInsertSample && (
+            <Button onClick={onInsertSample} disabled={checking}>
+              Try sample mistake note
+            </Button>
+          )
+        )}
         {counts.open + counts.dismissed > 0 && (
           <>
             <span className="text-xs text-fg-muted" role="status" aria-live="polite">
@@ -82,8 +97,9 @@ export function NoteCheckerBar({
       </div>
       {off && <p className="mt-1 text-xs text-fg-muted">{disabledReason}</p>}
       <p className="mt-1 text-xs text-fg-muted">
-        Write or draw in the margins beside each page, then ask Lemma to check your notes against the slides. It
-        only adds comments: it never changes what you wrote.
+        {previewMode
+          ? "Demo scratchpad: write or draw beside this page and click “Check my notes”. Nothing is saved to the server, and Lemma never edits your text."
+          : "Write or draw in the margins beside each page, then ask Lemma to check your notes against the slides. It only adds comments: it never changes what you wrote."}
       </p>
       {error && (
         <p role="alert" className="mt-1 text-xs text-danger">

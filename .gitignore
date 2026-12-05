@@ -1,9 +1,9 @@
 # --- api (Python backend) ---
 api/.venv/
 api/.env
-api/dev.db
-api/dev.db-journal
+api/dev.db*
 api/storage/
+graphify-out/
 __pycache__/
 *.py[cod]
 .pytest_cache/

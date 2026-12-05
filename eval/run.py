@@ -194,7 +194,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--baseline-max-chars", type=int, default=600_000)
     p.add_argument("--baseline-max-tokens", type=int, default=16_000)
     p.add_argument("--offline", action="store_true", help="use the fake model and local embedder")
-    p.add_argument("--only", help=f"comma-separated sections to run: {','.join(SECTIONS)}")
+    p.add_argument(
+        "--only",
+        "--stages",
+        dest="only",
+        help=f"comma-separated sections/stages to run: {','.join(SECTIONS)}",
+    )
     p.add_argument("--skip", help="comma-separated sections to skip")
     p.add_argument("--out", type=Path, help="output folder (default eval/results/<timestamp>)")
     return p

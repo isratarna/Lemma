@@ -5,12 +5,19 @@ on read-only demo courses too: they never change the course itself."""
 import uuid
 from collections import defaultdict
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 
 from app import schemas
 from app.db import DbSession
-from app.deps import CurrentUser, ServicesDep, check_course_access, get_owned_course, not_found
+from app.deps import (
+    CurrentUser,
+    ServicesDep,
+    check_course_access,
+    get_owned_course,
+    not_found,
+    require_writes_enabled,
+)
 from app.jobs.queue import dispatch
 from app.models import Attempt, Course, Quiz, QuizItem, Topic, utcnow
 from app.quiz.build import MAX_SIZE
@@ -22,6 +29,7 @@ from app.quiz.grade import (
     record_attempt,
 )
 from app.quiz.jobs import enqueue_build
+from app.rate_limit import limit_ai_requests
 from app.study.cards import card_schema
 
 router = APIRouter(tags=["quizzes"])
@@ -113,7 +121,11 @@ def _owned_quiz(db: DbSession, user: CurrentUser, quiz_id: uuid.UUID) -> Quiz:
     return quiz
 
 
-@router.post("/courses/{course_id}/quizzes", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/courses/{course_id}/quizzes",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def create_quiz(
     course_id: uuid.UUID,
     body: schemas.QuizCreate,
@@ -123,6 +135,7 @@ def create_quiz(
     background: BackgroundTasks,
 ) -> schemas.Quiz:
     """Start building a quiz. Poll ``GET /quizzes/{id}`` (or the job) until ``ready``."""
+    require_writes_enabled(user)
     course = get_owned_course(db, user, course_id, write=False)
     wanted = list(dict.fromkeys(body.topic_ids or []))
     if wanted:
@@ -196,7 +209,10 @@ def get_quiz(quiz_id: uuid.UUID, db: DbSession, user: CurrentUser) -> schemas.Qu
     return _quiz_out(db, _owned_quiz(db, user, quiz_id))
 
 
-@router.post("/quizzes/{quiz_id}/items/{item_id}/attempts")
+@router.post(
+    "/quizzes/{quiz_id}/items/{item_id}/attempts",
+    dependencies=[Depends(limit_ai_requests)],
+)
 def answer_item(
     quiz_id: uuid.UUID,
     item_id: uuid.UUID,

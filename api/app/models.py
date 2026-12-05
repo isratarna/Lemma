@@ -557,6 +557,9 @@ class SlideIssueRow(Base):
     """A worked numerical claim on a slide whose stated value the verifier disputes."""
 
     __tablename__ = "slide_issues"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'confirmed', 'dismissed')", name="status_valid"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     slide_id: Mapped[uuid.UUID] = mapped_column(
@@ -574,8 +577,11 @@ class SlideIssueRow(Base):
     explanation: Mapped[str] = mapped_column(Text)
     confidence: Mapped[float] = mapped_column(Float)
     inputs: Mapped[list[str]] = mapped_column(JSONType, default=list)
-    # The student marked it as a false alarm; left out of the errata list.
+    # "open" | "confirmed" | "dismissed"; ``dismissed`` kept synced for compatibility.
+    status: Mapped[str] = mapped_column(String(16), default="open")
     dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    program: Mapped[str | None] = mapped_column(Text, default=None)
+    output: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

@@ -79,6 +79,7 @@ const SECTION_GROUPS: {
   {
     label: "Practise",
     items: [
+      { slug: "triage", label: "Exam triage", hint: "Exam in __ hours · marks/hr" },
       { slug: "practice", label: "Quiz", hint: "Test yourself" },
       { slug: "reviews", label: "Review mistakes", hint: "Go over what you got wrong" },
       { slug: "plan", label: "Study plan", hint: "Day by day until your exam" },

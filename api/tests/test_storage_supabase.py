@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker
+from app.main import create_app
 from app.services import build_services
 from app.storage import LocalStorage
 from app.storage_supabase import SupabaseStorage, make_storage
@@ -55,9 +56,20 @@ class FakeSupabaseStorage:
             # storage-api answers a missing object with 400 and statusCode "404".
             return httpx.Response(400, json={"statusCode": "404", "error": "not_found"})
         if request.method == "HEAD":
-            return httpx.Response(200)
+            return httpx.Response(200, headers={"Content-Length": str(len(self.objects[key]))})
         if request.method == "GET":
-            return httpx.Response(200, content=self.objects[key])
+            data = self.objects[key]
+            rng = request.headers.get("range")
+            if rng and rng.startswith("bytes="):
+                start_s, _, end_s = rng[6:].partition("-")
+                start = int(start_s)
+                end = min(len(data) - 1, int(end_s)) if end_s else len(data) - 1
+                return httpx.Response(
+                    206,
+                    content=data[start : end + 1],
+                    headers={"Content-Range": f"bytes {start}-{end}/{len(data)}"},
+                )
+            return httpx.Response(200, content=data)
         return httpx.Response(405)
 
 
@@ -208,9 +220,45 @@ def test_upload_ingest_and_serve_from_supabase(
     slides = client.get(f"/documents/{doc['id']}/slides").json()
     assert slides[0]["title"] == "Remote slide"
 
-    # Streamed (no Range support without a local file).
+    # Full stream advertises Accept-Ranges and returns the exact PDF.
     res = client.get(f"/documents/{doc['id']}/file")
     assert res.status_code == 200
     assert res.content == deck
     assert res.headers["content-type"] == "application/pdf"
+    assert res.headers["accept-ranges"] == "bytes"
     assert 'filename="remote.pdf"' in res.headers["content-disposition"]
+
+    # Range requests return 206 Partial Content with exact byte slices (used by PDF.js).
+    r1 = client.get(f"/documents/{doc['id']}/file", headers={"Range": "bytes=0-7"})
+    assert r1.status_code == 206
+    assert r1.content == deck[:8]
+    assert r1.headers["content-range"] == f"bytes 0-7/{len(deck)}"
+    assert r1.headers["content-length"] == "8"
+
+    r2 = client.get(f"/documents/{doc['id']}/file", headers={"Range": "bytes=-16"})
+    assert r2.status_code == 206
+    assert r2.content == deck[-16:]
+
+    r_bad = client.get(
+        f"/documents/{doc['id']}/file", headers={"Range": f"bytes={len(deck) + 10}-"}
+    )
+    assert r_bad.status_code == 416
+    assert r_bad.headers["content-range"] == f"bytes */{len(deck)}"
+
+    # Slide crop PNG rendering works from remote storage as well.
+    img = client.get(f"/slides/{slides[0]['id']}/image")
+    assert img.status_code == 200
+    assert img.headers["content-type"] == "image/png"
+    assert img.content.startswith(b"\x89PNG")
+
+
+def test_create_app_uses_make_storage(settings: Settings) -> None:
+    cfg = settings.model_copy(
+        update={
+            "storage_backend": "supabase",
+            "supabase_url": URL,
+            "supabase_service_role_key": KEY,
+        }
+    )
+    app = create_app(cfg)
+    assert isinstance(app.state.storage, SupabaseStorage)

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   api,
   errorMessage,
@@ -10,12 +10,14 @@ import {
   type PlanBlock,
   type PlanDay,
   type StudyPlan,
+  type Topic,
   type Triage,
   type TriageEntry,
 } from "@/lib/api";
 import {
   BLOCK_KIND_LABEL,
   MASTERY_LABEL,
+  buildTopicNotesLinks,
   dayLabel,
   formatMinutes,
   gainLabel,
@@ -41,6 +43,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "triage", label: "Short on time" },
   { id: "mastery", label: "My progress" },
 ];
+const QUICK_HOURS = [2, 6, 12, 24] as const;
 
 let zoneCache: string[] | null = null;
 function timezoneNames(): string[] {
@@ -61,25 +64,51 @@ function browserTimezone(): string {
   }
 }
 
-export function PlanSection() {
-  const { courseId, readyKey } = useWorkspace();
+export function PlanSection({ initialTab = "plan" }: { initialTab?: Tab } = {}) {
+  const { courseId, readyKey, decks, slideIndex, access } = useWorkspace();
   const auth = useAuth();
   const [version, setVersion] = useState(0);
-  const [tab, setTab] = useState<Tab>("plan");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const plan = useResource<StudyPlan>(`plan:${courseId}:${readyKey}:${version}`, (signal) =>
     api.getPlan(courseId, { signal }),
   );
-  const canSave = auth.status === "dev" || auth.status === "signed_in";
+  const topics = useResource<Topic[]>(`topics:${courseId}:${readyKey}`, (signal) =>
+    api.listTopics(courseId, { signal }),
+  );
+  const topicLinks = useMemo(
+    () => buildTopicNotesLinks(courseId, decks, topics.data ?? [], slideIndex),
+    [courseId, decks, topics.data, slideIndex],
+  );
+  const canSave = !access.readOnly && (auth.status === "dev" || auth.status === "signed_in");
+  const isTriageMode = initialTab === "triage" && tab === "triage";
 
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Study plan"
-        description="Tell Lemma when your exam is and how long you can study each day. You get a plan for every day until then, starting with the topics that are asked most and that you know least."
+        title={isTriageMode ? "Exam triage" : "Study plan"}
+        description={
+          isTriageMode
+            ? "Short on time before the exam? Set how many hours you have and jump straight to the topics worth the most marks per hour."
+            : "Tell Lemma when your exam is and how long you can study each day. You get a plan for every day until then, starting with the topics that are asked most and that you know least."
+        }
       />
-      {auth.status === "anonymous" && <Notice>Sign in to save an exam date and get a plan.</Notice>}
+      {(auth.status === "anonymous" || access.readOnly) && !isTriageMode && (
+        <Notice>Sign in to save an exam date and get a custom day-by-day plan. Triage below works right now.</Notice>
+      )}
 
-      {plan.error && !plan.data ? (
+      {tab === "triage" ? (
+        <>
+          <Tabs tab={tab} onTab={setTab} />
+          <div role="tabpanel" id="panel-triage" aria-labelledby="tab-triage">
+            <TriageView
+              courseId={courseId}
+              exam={plan.data?.exam ?? null}
+              version={version}
+              topicLinks={topicLinks}
+            />
+          </div>
+        </>
+      ) : plan.error && !plan.data ? (
         <ErrorMessage onRetry={plan.reload}>{errorMessage(plan.error, "Couldn't load the plan.")}</ErrorMessage>
       ) : !plan.data ? (
         <Spinner label="Loading the plan" />
@@ -93,7 +122,6 @@ export function PlanSection() {
           <Tabs tab={tab} onTab={setTab} />
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
             {tab === "plan" && <PlanView data={plan.data} />}
-            {tab === "triage" && <TriageView courseId={courseId} exam={plan.data.exam} version={version} />}
             {tab === "mastery" && <MasteryView courseId={courseId} version={version} />}
           </div>
         </>
@@ -413,61 +441,168 @@ function BlockRow({ block: b }: { block: PlanBlock }) {
 
 // -- triage ---------------------------------------------------------------------------------------
 
-function TriageView({ courseId, exam, version }: { courseId: string; exam: ExamSettings; version: number }) {
-  const hasDate = exam.exam_date !== null && exam.days_left !== null && exam.days_left >= 0;
-  const [hours, setHours] = useState(hasDate ? "" : "10");
-  const [days, setDays] = useState(hasDate ? "" : "3");
-  const [applied, setApplied] = useState<{ hours?: number; days?: number }>(hasDate ? {} : { hours: 10, days: 3 });
+function TriageView({
+  courseId,
+  exam,
+  version,
+  topicLinks,
+}: {
+  courseId: string;
+  exam: ExamSettings | null;
+  version: number;
+  topicLinks: ReadonlyMap<string, string>;
+}) {
+  const hasDate = Boolean(exam && exam.exam_date !== null && exam.days_left !== null && exam.days_left >= 0);
+  const [hours, setHours] = useState("6");
+  const [days, setDays] = useState("");
+  const [applied, setApplied] = useState<{ hours?: number; days?: number }>({ hours: 6 });
   const [formError, setFormError] = useState<string | null>(null);
+  const [tipOpen, setTipOpen] = useState(false);
+  const tipRef = useRef<HTMLDivElement>(null);
   const id = useId();
+  const tipId = `${id}-tip`;
 
-  const triage = useResource<Triage>(`triage:${courseId}:${version}:${applied.hours ?? ""}:${applied.days ?? ""}`, (signal) =>
-    api.getTriage(courseId, applied, { signal }),
+  useEffect(() => {
+    const el = tipRef.current;
+    if (!el) return;
+    // Browsers without popover="hint" default to manual; switch to auto so light dismiss works.
+    const onBeforeToggle = (e: Event) => {
+      const te = e as ToggleEvent;
+      if (te.newState === "open" && el.getAttribute("popover") === "hint" && (el as { popover?: string }).popover !== "hint") {
+        el.setAttribute("popover", "auto");
+      }
+    };
+    const onToggle = (e: Event) => {
+      setTipOpen((e as ToggleEvent).newState === "open");
+    };
+    el.addEventListener("beforetoggle", onBeforeToggle);
+    el.addEventListener("toggle", onToggle);
+    return () => {
+      el.removeEventListener("beforetoggle", onBeforeToggle);
+      el.removeEventListener("toggle", onToggle);
+    };
+  }, []);
+
+  const triage = useResource<Triage>(
+    `triage:${courseId}:${version}:${applied.hours ?? ""}:${applied.days ?? ""}`,
+    (signal) => api.getTriage(courseId, applied, { signal }),
   );
 
-  function apply(e: React.FormEvent) {
-    e.preventDefault();
+  function applyBudget(nextHours: string, nextDays: string) {
     const next: { hours?: number; days?: number } = {};
-    if (hours.trim()) {
-      const h = Number(hours.replace(",", "."));
-      if (!Number.isFinite(h) || h < 0 || h > 1000) return setFormError("Hours must be a number from 0 to 1000.");
+    if (nextHours.trim()) {
+      const h = Number(nextHours.replace(",", "."));
+      if (!Number.isFinite(h) || h < 0 || h > 1000) {
+        return setFormError("Hours must be a number from 0 to 1000.");
+      }
       next.hours = h;
     }
-    if (days.trim()) {
-      const d = Number(days);
-      if (!Number.isInteger(d) || d < 0 || d > 365) return setFormError("Days must be a whole number from 0 to 365.");
+    if (nextDays.trim()) {
+      const d = Number(nextDays);
+      if (!Number.isInteger(d) || d < 0 || d > 365) {
+        return setFormError("Days must be a whole number from 0 to 365.");
+      }
       next.days = d;
     }
     setFormError(null);
     setApplied(next);
   }
 
+  function apply(e: React.FormEvent) {
+    e.preventDefault();
+    applyBudget(hours, days);
+  }
+
   return (
     <div className="space-y-4" data-testid="triage">
-      <p className="text-sm text-fg-muted">
-        Short of time? Say how many days and hours you have left. Topics are ranked by marks gained per hour, and a line
-        shows where to stop.
-      </p>
-      <form onSubmit={apply} aria-label="Triage budget" className="flex flex-wrap items-end gap-3">
-        <div className="w-28">
-          <label htmlFor={`${id}-days`} className="mb-1 block text-sm font-medium">
-            Days left
-          </label>
-          <input id={`${id}-days`} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} placeholder={hasDate ? String(exam.days_left) : ""} className={inputClass} />
+      <div className="rounded-lg border border-line bg-surface p-4">
+        <form onSubmit={apply} aria-label="Triage budget" className="flex flex-wrap items-end gap-3">
+          <div className="flex items-end gap-2">
+            <div>
+              <label htmlFor={`${id}-hours`} className="mb-1 block text-sm font-medium">
+                Exam in
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id={`${id}-hours`}
+                  inputMode="decimal"
+                  value={hours}
+                  onChange={(e) => setHours(e.target.value)}
+                  placeholder={hasDate ? "from plan" : "6"}
+                  className={`${inputClass} w-24 text-base font-semibold tabular-nums`}
+                />
+                <span className="text-sm font-medium">hours</span>
+              </div>
+            </div>
+          </div>
+          <Button type="submit" variant="primary">
+            Rank topics
+          </Button>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick hour presets">
+            {QUICK_HOURS.map((h) => {
+              const active = applied.hours === h && applied.days === undefined && !formError;
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => {
+                    setHours(String(h));
+                    setDays("");
+                    applyBudget(String(h), "");
+                  }}
+                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors ${
+                    active
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg"
+                  }`}
+                >
+                  {h}h
+                </button>
+              );
+            })}
+          </div>
+          <div className="ml-auto w-28">
+            <label htmlFor={`${id}-days`} className="mb-1 block text-xs text-fg-muted">
+              Days (optional)
+            </label>
+            <input
+              id={`${id}-days`}
+              inputMode="numeric"
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              placeholder={hasDate && exam?.days_left != null ? String(exam.days_left) : "1"}
+              className={`${inputClass} text-sm`}
+            />
+          </div>
+        </form>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+          <span>Topics are ordered by marks gained per hour, with a dashed cut-off line where time runs out.</span>
+          <span className="relative inline-flex items-center">
+            <button
+              type="button"
+              id={`${id}-tip-btn`}
+              aria-label="How priority is calculated"
+              aria-expanded={tipOpen}
+              style={{ anchorName: "--triage-tip" } as Record<string, string>}
+              {...({ popoverTarget: tipId, popoverTargetAction: "toggle", interestFor: tipId } as Record<string, string>)}
+              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-line-strong bg-surface-muted text-[11px] font-semibold text-fg hover:border-accent hover:text-accent"
+            >
+              ?
+            </button>
+            <div
+              ref={tipRef}
+              id={tipId}
+              role="tooltip"
+              style={{ positionAnchor: "--triage-tip" } as Record<string, string>}
+              {...({ popover: "hint" } as Record<string, string>)}
+              className="toggletip z-20 max-w-xs rounded-lg border border-line-strong bg-surface p-3 text-xs leading-relaxed text-fg shadow-lg"
+            >
+              We look at how often each topic shows up on your past exams and how much of it you still need to learn,
+              then divide by the time it takes to study. You get the biggest score boost for the hours you have left.
+            </div>
+          </span>
         </div>
-        <div className="w-28">
-          <label htmlFor={`${id}-hours`} className="mb-1 block text-sm font-medium">
-            Hours in total
-          </label>
-          <input id={`${id}-hours`} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} placeholder={hasDate ? "from plan" : ""} className={inputClass} />
-        </div>
-        <Button type="submit" variant="primary">
-          Rank topics
-        </Button>
-        {hasDate && (
-          <p className="basis-full text-xs text-fg-muted sm:basis-auto">Leave blank to use your exam settings.</p>
-        )}
-      </form>
+      </div>
       {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
 
       {triage.error && !triage.data ? (
@@ -475,13 +610,13 @@ function TriageView({ courseId, exam, version }: { courseId: string; exam: ExamS
       ) : !triage.data ? (
         <Spinner label="Ranking topics" />
       ) : (
-        <TriageList data={triage.data} />
+        <TriageList data={triage.data} topicLinks={topicLinks} />
       )}
     </div>
   );
 }
 
-function TriageList({ data }: { data: Triage }) {
+function TriageList({ data, topicLinks }: { data: Triage; topicLinks: ReadonlyMap<string, string> }) {
   const { above, below } = splitTriage(data);
   if (data.entries.length === 0) {
     return <EmptyState title="Nothing to rank">{data.notes.join(" ") || "There are no topics yet."}</EmptyState>;
@@ -497,7 +632,7 @@ function TriageList({ data }: { data: Triage }) {
       {data.notes.length > 0 && <p className="text-xs text-fg-muted">{data.notes.join(" ")}</p>}
       <ol className="overflow-hidden rounded-lg border border-line bg-surface" aria-label="Topics ranked by marks per hour">
         {above.map((e) => (
-          <TriageRow key={e.item_id} entry={e} />
+          <TriageRow key={e.item_id} entry={e} notesHref={topicLinks.get(e.topic_id ?? e.item_id)} />
         ))}
         <li role="separator" aria-label="Cut-off line" data-testid="cutoff" className="border-y-2 border-dashed border-accent bg-accent-soft px-4 py-2 text-sm">
           <span className="font-medium">Cut-off.</span>{" "}
@@ -509,7 +644,7 @@ function TriageList({ data }: { data: Triage }) {
           )}
         </li>
         {below.map((e) => (
-          <TriageRow key={e.item_id} entry={e} below />
+          <TriageRow key={e.item_id} entry={e} below notesHref={topicLinks.get(e.topic_id ?? e.item_id)} />
         ))}
       </ol>
       {data.already_strong.length > 0 && (
@@ -522,16 +657,40 @@ function TriageList({ data }: { data: Triage }) {
   );
 }
 
-function TriageRow({ entry: e, below = false }: { entry: TriageEntry; below?: boolean }) {
+function TriageRow({
+  entry: e,
+  below = false,
+  notesHref,
+}: {
+  entry: TriageEntry;
+  below?: boolean;
+  notesHref?: string;
+}) {
   return (
     <li value={e.rank} data-rank={e.rank} data-below={below ? "true" : undefined} className={`flex gap-3 px-4 py-3 ${below ? "opacity-70" : ""} not-first:border-t not-first:border-line`}>
       <span className="w-6 shrink-0 pt-0.5 text-right text-sm tabular-nums text-fg-muted">{e.rank}.</span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <p className="font-medium">{e.label}</p>
-          <p className="text-sm text-fg-muted tabular-nums">
-            {e.partial ? `${formatMinutes(e.minutes_allocated)} of ${formatMinutes(e.minutes_needed)}` : formatMinutes(e.minutes_allocated || e.minutes_needed)}
-          </p>
+          {notesHref ? (
+            <Link href={notesHref} className="font-medium text-fg underline-offset-2 hover:text-accent hover:underline">
+              {e.label}
+            </Link>
+          ) : (
+            <p className="font-medium">{e.label}</p>
+          )}
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-fg-muted tabular-nums">
+              {e.partial ? `${formatMinutes(e.minutes_allocated)} of ${formatMinutes(e.minutes_needed)}` : formatMinutes(e.minutes_allocated || e.minutes_needed)}
+            </p>
+            {notesHref && (
+              <Link
+                href={notesHref}
+                className="shrink-0 rounded border border-line px-2 py-0.5 text-xs font-medium text-accent hover:border-accent hover:bg-accent-soft"
+              >
+                Notes →
+              </Link>
+            )}
+          </div>
         </div>
         <p className="text-xs text-fg-muted tabular-nums">
           {pointsPerHour(e.marks_per_hour)} per hour · knowledge {percent(e.mastery)} → {percent(e.mastery_after)}

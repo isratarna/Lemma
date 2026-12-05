@@ -382,5 +382,18 @@ def test_cli_score_citations_round_trip(
 def test_cli_rejects_unknown_sections_and_bad_ids(capsys: pytest.CaptureFixture[str]):
     with pytest.raises(SystemExit, match="unknown section"):
         main(["--fixture", "--only", "nonsense"])
+    with pytest.raises(SystemExit, match="unknown section"):
+        main(["--fixture", "--stages", "nonsense"])
     assert main(["--course", "not-a-uuid"]) == 2
     assert "must be a UUID" in capsys.readouterr().err
+
+
+def test_cli_stages_alias_selects_sections(tmp_path: Path):
+    out = tmp_path / "stages_out"
+    code = main(["--fixture", "--out", str(out), "--stages", "coverage,cost", "--no-baseline"])
+    assert code == 0
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["sections"]["coverage"]["status"] == "ok"
+    assert report["sections"]["cost"]["status"] == "ok"
+    assert report["sections"]["mapping"]["status"] == "skipped"
+    assert report["sections"]["answers"]["status"] == "skipped"

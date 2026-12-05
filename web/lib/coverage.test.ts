@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Coverage, Slide } from "./api";
 import {
   backfilledSlideIds,
+  coverageBuckets,
   coverageDecks,
   coverageHeadline,
   formatPercent,
@@ -97,6 +98,18 @@ describe("headline and percent", () => {
     expect(formatPercent(99.96)).toBe("99.9");
     expect(formatPercent(-3)).toBe("0");
     expect(formatPercent(NaN)).toBe("0");
+  });
+
+  it("splits total slides into four mutually exclusive buckets", () => {
+    const buckets = coverageBuckets(coverage());
+    expect(buckets.map((b) => [b.key, b.count])).toEqual([
+      ["cited", 3],
+      ["skipped", 1],
+      ["no_text", 1],
+      ["missing", 1],
+    ]);
+    const sum = buckets.reduce((a, b) => a + b.percent, 0);
+    expect(Math.round(sum)).toBe(100);
   });
 
   it("collects backfilled ids across topics", () => {

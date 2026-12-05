@@ -2,6 +2,7 @@
 provider selection, embeddings, BM25, TrackedLLM ledger + cache."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.ai.base import LLM, Embedder, LLMRefusal, image_block, text_block
+from app.ai.base import LLM, Embedder, LLMRefusal, SpendCapExceeded, Usage, image_block, text_block
 from app.ai.claude import ClaudeLLM
 from app.ai.embeddings import LocalEmbedder
 from app.ai.factory import make_embedder, make_llm
@@ -18,7 +19,7 @@ from app.ai.fake import FakeLLM
 from app.ai.pricing import claude_cost
 from app.ai.search import bm25_scores
 from app.ai.text import content_tokens
-from app.ai.tracking import TrackedLLM
+from app.ai.tracking import TrackedLLM, record_usage
 from app.ai.vectors import cosine
 from app.config import Settings
 from app.models import LLMCacheEntry, LLMCall
@@ -171,16 +172,20 @@ def test_pricing() -> None:
 
 def test_provider_selection(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
-        llm = make_llm(Settings(ai_provider=None, anthropic_api_key=None))
+        llm = make_llm(Settings(_env_file=None, ai_provider=None, anthropic_api_key=None))
     assert isinstance(llm, FakeLLM)
     assert "using FakeLLM" in caplog.text
-    claude = make_llm(Settings(ai_provider=None, anthropic_api_key="sk-ant-test"))
+    claude = make_llm(Settings(_env_file=None, ai_provider=None, anthropic_api_key="sk-ant-test"))
     assert isinstance(claude, ClaudeLLM)
     assert claude.models == {"smart": "claude-sonnet-5-5", "fast": "claude-haiku-5-5"}
-    assert isinstance(make_llm(Settings(ai_provider="fake", anthropic_api_key="k")), FakeLLM)
-    assert isinstance(make_embedder(Settings(embedder=None, voyage_api_key=None)), LocalEmbedder)
+    assert isinstance(
+        make_llm(Settings(_env_file=None, ai_provider="fake", anthropic_api_key="k")), FakeLLM
+    )
+    assert isinstance(
+        make_embedder(Settings(_env_file=None, embedder=None, voyage_api_key=None)), LocalEmbedder
+    )
     with pytest.raises(ValueError, match="VOYAGE_API_KEY"):
-        make_embedder(Settings(embedder="voyage", voyage_api_key=None))
+        make_embedder(Settings(_env_file=None, embedder="voyage", voyage_api_key=None))
 
 
 # -- embeddings + BM25 -----------------------------------------------------------------
@@ -233,3 +238,89 @@ def test_tracked_llm_records_and_caches(client: TestClient, course: dict) -> Non
     by_purpose = sorted((r.purpose, r.cache_hit) for r in rows if r.course_id is None)
     assert by_purpose == [("nocache", False), ("other", False), ("unit", False), ("unit", True)]
     assert len(entries) == 2
+
+
+def test_tracked_llm_spend_and_call_caps(client: TestClient) -> None:
+    factory = client.app.state.sessionmaker
+    configured = make_llm(Settings(ai_provider="fake", ai_spend_cap_usd=0.05, ai_call_cap=3))
+    llm = TrackedLLM(configured, factory, purpose="cap-test").with_purpose("notes")
+    assert llm.spend_cap_usd == 0.05
+    assert llm.call_cap == 3
+
+    # Warm the cache with one call.
+    res1 = llm.generate(system="s", prompt="cached-prompt", tier="fast")
+    assert not res1.usage.cache_hit
+
+    # Push recorded cost past the USD cap -> new uncached call fails, cache hit still works.
+    record_usage(factory, Usage(model="m", provider="claude", cost_usd=0.05), purpose="seed")
+    with pytest.raises(SpendCapExceeded, match="spend cap"):
+        llm.generate(system="s", prompt="uncached-prompt", tier="fast")
+    cached = llm.generate(system="s", prompt="cached-prompt", tier="fast")
+    assert cached.usage.cache_hit
+
+    # Call cap alone also blocks uncached calls once uncached count reaches the limit.
+    call_limited = TrackedLLM(
+        make_llm(Settings(ai_provider="fake", ai_call_cap=2)),
+        factory,
+        purpose="call-cap",
+    )
+    with pytest.raises(SpendCapExceeded, match="call cap"):
+        call_limited.generate_json(system="s", prompt="uncached-json", schema=Plan, tier="fast")
+
+
+def test_tracked_llm_daily_caps_ignore_yesterday(client: TestClient) -> None:
+    factory = client.app.state.sessionmaker
+    yesterday = datetime.now(UTC) - timedelta(days=1)
+    with factory() as s:
+        s.add(
+            LLMCall(
+                purpose="old",
+                provider="claude",
+                model="m",
+                cost_usd=10.0,
+                cache_hit=False,
+                created_at=yesterday,
+            )
+        )
+        s.commit()
+
+    daily_llm = TrackedLLM(
+        make_llm(
+            Settings(
+                _env_file=None,
+                ai_provider="fake",
+                ai_daily_spend_cap_usd=0.05,
+                ai_daily_call_cap=2,
+            )
+        ),
+        factory,
+        purpose="daily",
+    )
+    assert daily_llm.daily_spend_cap_usd == 0.05
+    assert daily_llm.daily_call_cap == 2
+    res = daily_llm.generate(system="s", prompt="daily-ok", tier="fast")
+    assert res.text
+
+    record_usage(factory, Usage(model="m", provider="claude", cost_usd=0.05), purpose="today")
+    with pytest.raises(SpendCapExceeded, match="Daily AI spend cap"):
+        daily_llm.generate(system="s", prompt="daily-over-usd", tier="fast")
+
+    daily_calls = TrackedLLM(
+        make_llm(Settings(_env_file=None, ai_provider="fake", ai_daily_call_cap=2)),
+        factory,
+        purpose="daily-calls",
+    )
+    with pytest.raises(SpendCapExceeded, match="Daily AI call cap"):
+        daily_calls.generate(system="s", prompt="daily-over-calls", tier="fast")
+
+
+def test_per_ip_ai_rate_limit_returns_429(client: TestClient, settings: Settings) -> None:
+    course = client.post("/courses", json={"title": "RL"}).json()
+    settings.ai_rate_limit_per_minute = 2
+    settings.ai_rate_limit_per_hour = 10
+    url = f"/courses/{course['id']}/search?q=bayes"
+    assert client.get(url).status_code == 200
+    assert client.get(url).status_code == 200
+    res = client.get(url)
+    assert res.status_code == 429
+    assert "retry-after" in {k.lower() for k in res.headers}

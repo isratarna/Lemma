@@ -54,8 +54,32 @@ export interface ReferenceAnswer {
   computed: string | null;
   corrected_answer: string | null;
   grading_answer: string | null;
+  program?: string | null;
+  output?: string | null;
+  method?: string | null;
+  attempts?: number | null;
   model: string;
   created_at: string;
+}
+
+export interface VerifyRequest {
+  question: string;
+  answer: string;
+  context?: string | null;
+  independent_check?: boolean;
+}
+
+export interface VerifyResult {
+  verdict: Verdict;
+  reason: string | null;
+  computed: string | null;
+  corrected_answer: string | null;
+  solutions_agree: boolean | null;
+  duration_ms: number | null;
+  program?: string | null;
+  output?: string | null;
+  method?: string | null;
+  attempts?: number | null;
 }
 
 export interface Question {
@@ -162,6 +186,8 @@ export interface Backtest {
   topic_names: Record<string, string>;
 }
 
+export type IssueStatus = "open" | "confirmed" | "dismissed";
+
 export interface SlideIssue {
   id: string;
   slide_id: string;
@@ -176,7 +202,10 @@ export interface SlideIssue {
   explanation: string;
   confidence: number;
   inputs: string[];
+  status?: IssueStatus;
   dismissed: boolean;
+  program?: string | null;
+  output?: string | null;
   created_at: string;
 }
 
@@ -494,6 +523,14 @@ export interface NoteCheckRequest {
   pages?: number[] | null;
   /** null or omitted: both pads. */
   sides?: Side[] | null;
+}
+
+export interface NoteCheckPreviewRequest {
+  page: number;
+  left_text?: string;
+  right_text?: string;
+  left_strokes?: { points: [number, number, number][]; color: string; size: number }[];
+  right_strokes?: { points: [number, number, number][]; color: string; size: number }[];
 }
 
 export interface NoteFeedbackSummary {

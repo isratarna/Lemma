@@ -9,6 +9,7 @@ import {
   type Question,
   type QuestionTopic,
   type Topic,
+  type VerifyResult,
 } from "@/lib/api";
 import { citationLinks, type SlideIndex } from "@/lib/citations";
 import {
@@ -26,6 +27,7 @@ import {
 import { useJob } from "@/lib/useJob";
 import { useResource } from "@/lib/useResource";
 import { Badge, Button, EmptyState, ErrorMessage, Spinner, inputClass } from "@/components/ui";
+import { CodeOutputDetails } from "./CodeOutputDetails";
 import { SectionHeader, useWorkspace } from "./CourseWorkspace";
 import { JobProgress } from "./JobProgress";
 import { MathText } from "./MathText";
@@ -149,6 +151,8 @@ export function PapersSection() {
 
       <JobProgress runner={mapRunner} label="Matching questions to topics" readOnly={access.readOnly} />
       <JobProgress runner={answerRunner} label="Writing worked answers" readOnly={access.readOnly} />
+
+      <CheckAnswerCard courseId={courseId} />
 
       {loadError ? (
         <ErrorMessage onRetry={papers.reload}>{errorMessage(papers.error, "Couldn't load past papers.")}</ErrorMessage>
@@ -620,6 +624,12 @@ function AnswerBlock({
               Quizzes grade against the re-computed value ({a.corrected_answer}), not the written answer.
             </p>
           )}
+          <CodeOutputDetails
+            program={a.program}
+            output={a.output}
+            method={a.method}
+            attempts={a.attempts}
+          />
           {links.length > 0 ? (
             <p className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-fg-muted">From:</span>
@@ -639,6 +649,194 @@ function AnswerBlock({
         </Button>
       )}
     </div>
+  );
+}
+
+interface CuratedExample {
+  id: string;
+  label: string;
+  question: string;
+  answer: string;
+}
+
+const CURATED_VERIFY_EXAMPLES: CuratedExample[] = [
+  {
+    id: "wrong-fraction",
+    label: "Quiz 1 '09 1(e) · Catch error",
+    question:
+      "A well-shuffled deck of 52 cards is dealt evenly to two players (26 cards each). What is the probability that player 1 gets all the aces?",
+    answer: "299/20825",
+  },
+  {
+    id: "verified-coin",
+    label: "Quiz 1 '09 1(d) · Verified fraction",
+    question:
+      'For a biased coin, the probability of "heads" is 1/3. Let h be the number of heads in five independent coin tosses. What is the probability P(first toss is a head | h = 1 or h = 5)?',
+    answer: "17/81",
+  },
+  {
+    id: "verified-apples",
+    label: "Quiz 1 '09 B.2(c) · Verified exact",
+    question:
+      "Suppose that Bob picks 20 apples independently and uniformly. Suppose that Bob picked exactly 10 gala apples. What is the probability that the first 10 apples that Bob picked were all gala?",
+    answer: "1/184756",
+  },
+];
+
+function CheckAnswerCard({ courseId }: { courseId: string }) {
+  const qId = useId();
+  const aId = useId();
+  const [question, setQuestion] = useState(CURATED_VERIFY_EXAMPLES[0].question);
+  const [answer, setAnswer] = useState(CURATED_VERIFY_EXAMPLES[0].answer);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<VerifyResult | null>(null);
+
+  async function runCheck(qText: string, aText: string) {
+    const qTrim = qText.trim();
+    const aTrim = aText.trim();
+    if (!qTrim || !aTrim) {
+      setError("Enter both a question and a candidate answer.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await api.verifyAnswer(courseId, { question: qTrim, answer: aTrim }));
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't run the verifier."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void runCheck(question, answer);
+  }
+
+  return (
+    <section
+      aria-labelledby="check-answer-heading"
+      data-testid="check-answer-card"
+      className="rounded-lg border border-line bg-surface p-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 id="check-answer-heading" className="text-base font-semibold">
+            Check my answer
+          </h3>
+          <p className="mt-0.5 text-sm text-fg-muted">
+            Paste any question and candidate answer. Lemma writes independent Python code without seeing your answer and
+            checks whether the numbers match.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="text-xs text-fg-muted">Examples:</span>
+        {CURATED_VERIFY_EXAMPLES.map((ex) => (
+          <button
+            key={ex.id}
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setQuestion(ex.question);
+              setAnswer(ex.answer);
+              void runCheck(ex.question, ex.answer);
+            }}
+            className="rounded-md border border-line bg-surface-muted/60 px-2.5 py-1 text-xs font-medium text-fg hover:border-accent hover:bg-accent-soft disabled:opacity-50"
+          >
+            {ex.label}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={submit} className="mt-3 space-y-3" noValidate>
+        <div>
+          <label htmlFor={qId} className="mb-1 block text-xs font-medium text-fg-muted">
+            Question
+          </label>
+          <textarea
+            id={qId}
+            rows={2}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            className={`${inputClass} resize-y`}
+            placeholder="Paste an exam question with numerical values…"
+          />
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-48 flex-1">
+            <label htmlFor={aId} className="mb-1 block text-xs font-medium text-fg-muted">
+              Candidate answer
+            </label>
+            <input
+              id={aId}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              className={inputClass}
+              placeholder="e.g. 299/20825 or 0.5"
+            />
+          </div>
+          <Button type="submit" variant="primary" disabled={busy}>
+            {busy ? "Verifying in Python…" : "Check answer"}
+          </Button>
+        </div>
+      </form>
+
+      {busy && (
+        <div className="mt-3">
+          <Spinner label="Writing verification code and running it in the sandbox" />
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-3">
+          <ErrorMessage onRetry={() => void runCheck(question, answer)}>{error}</ErrorMessage>
+        </div>
+      )}
+
+      {result && !busy && (
+        <div className="mt-4 space-y-2.5 rounded-md border border-line bg-surface-muted p-3 text-sm" role="status">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <VerifierPill
+              showDetail={false}
+              answer={{
+                verdict: result.verdict,
+                verifier_enabled: true,
+                verifier_reason: result.reason,
+                computed: result.computed,
+                corrected_answer: result.corrected_answer,
+                final_answer: answer,
+              }}
+            />
+            {result.duration_ms !== null && (
+              <span className="text-xs text-fg-muted tabular-nums">
+                {(result.duration_ms / 1000).toFixed(2)}s
+              </span>
+            )}
+          </div>
+          <dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-fg-muted">Candidate</dt>
+            <dd className="font-mono">{answer.trim()}</dd>
+            {result.computed && (
+              <>
+                <dt className="text-fg-muted">Reference value</dt>
+                <dd className="font-mono font-semibold">{result.computed}</dd>
+              </>
+            )}
+          </dl>
+          {result.reason && <p className="text-xs text-fg-muted">{result.reason}</p>}
+          <CodeOutputDetails
+            program={result.program}
+            output={result.output}
+            method={result.method}
+            attempts={result.attempts}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 

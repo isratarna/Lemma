@@ -3,7 +3,7 @@
 import uuid
 from pathlib import PurePath
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 
@@ -14,6 +14,7 @@ from app.explain.generate import coverage_of
 from app.explain.jobs import enqueue_explanation
 from app.jobs.queue import dispatch
 from app.models import Document, Explanation, Job, Slide, User
+from app.rate_limit import limit_ai_requests
 from app.routers.study_notes import _report
 
 router = APIRouter(tags=["explanations"])
@@ -67,7 +68,11 @@ def _job(db: DbSession, explanation: Explanation) -> Job | None:
     return db.get(Job, explanation.job_id) if explanation.job_id else None
 
 
-@router.post("/courses/{course_id}/explanations", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/courses/{course_id}/explanations",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def create_explanation(
     course_id: uuid.UUID,
     body: schemas.ExplanationCreate,

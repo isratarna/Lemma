@@ -66,6 +66,10 @@ class LLMRefusal(LLMError):
     """The model declined the request (``stop_reason == "refusal"``)."""
 
 
+class SpendCapExceeded(LLMError):
+    """The configured LLM spend or uncached-call cap was reached."""
+
+
 @dataclass
 class EmbedResult:
     vectors: list[list[float]]

@@ -11,17 +11,48 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.ai.tracking import TrackedLLM
+from app.config import Settings
 from app.services import Services
-from app.verifier import AnswerParseError, Sandbox, SandboxError, get_sandbox, parse_answer
+from app.verifier import (
+    AnswerParseError,
+    LocalSubprocessSandbox,
+    Sandbox,
+    SandboxError,
+    get_sandbox,
+    get_verifier_settings,
+    parse_answer,
+)
 from app.verifier import verify_answer as _verify_answer
+from app.verifier.verify import format_run_output
 
 log = logging.getLogger(__name__)
+
+
+def assert_safe_verifier_sandbox(settings: Settings) -> None:
+    """Refuse ``LocalSubprocessSandbox`` when running a public/production deployment."""
+    if (
+        settings.environment == "production"
+        and settings.verifier_enabled
+        and get_verifier_settings().sandbox == "local"
+    ):
+        raise SandboxError(
+            "LocalSubprocessSandbox is disallowed in production; set VERIFIER_SANDBOX=docker "
+            "or VERIFIER_ENABLED=false."
+        )
 
 
 def sandbox_for(services: Services) -> Sandbox:
     sandbox = getattr(services, "verifier_sandbox", None)
     if sandbox is None:
+        assert_safe_verifier_sandbox(services.settings)
         sandbox = get_sandbox()
+        if services.settings.environment == "production" and isinstance(
+            sandbox, LocalSubprocessSandbox
+        ):
+            raise SandboxError(
+                "LocalSubprocessSandbox is disallowed in production; set VERIFIER_SANDBOX=docker "
+                "or VERIFIER_ENABLED=false."
+            )
         services.verifier_sandbox = sandbox  # type: ignore[attr-defined]
     return sandbox
 
@@ -59,6 +90,7 @@ def _trim(v: Any) -> dict[str, Any]:
         "attempts": data.get("attempts"),
         "method": primary.get("reason"),
         "program": primary.get("program"),
+        "output": format_run_output(v.primary),
         "usage": data.get("usage"),
         "duration_ms": data.get("duration_ms"),
         "prompt_version": data.get("prompt_version"),

@@ -91,6 +91,10 @@ def check_document(
                     explanation=issue.explanation,
                     confidence=issue.confidence,
                     inputs=list(issue.inputs),
+                    status="open",
+                    dismissed=False,
+                    program=issue.program,
+                    output=issue.output,
                 )
                 for issue in check.issues
             )

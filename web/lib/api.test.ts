@@ -203,6 +203,21 @@ describe("ingestion, jobs and course intelligence routes", () => {
     ]);
   });
 
+  it("hits the Phase 2 verifier, errata, and preview note-check routes", async () => {
+    const { api, fetchMock } = client(() => jsonResponse({}));
+    await api.verifyAnswer("c1", { question: "2+2?", answer: "4" });
+    await api.getErrata("c1", true);
+    await api.updateSlideIssue("i1", { status: "confirmed" });
+    await api.previewNoteCheck("d1", { page: 1, left_text: "Bayes note" });
+    const calls = fetchMock.mock.calls.map(([u, i]) => `${i!.method} ${String(u).replace("http://api.test", "")}`);
+    expect(calls).toEqual([
+      "POST /courses/c1/verify-answer",
+      "GET /courses/c1/errata?include_dismissed=true",
+      "PATCH /slide-issues/i1",
+      "POST /documents/d1/note-check/preview",
+    ]);
+  });
+
   it("encodes search queries", async () => {
     const { api, fetchMock } = client(() => jsonResponse([]));
     await api.search("c1", "bayes & priors", { kind: "all", k: 5 });

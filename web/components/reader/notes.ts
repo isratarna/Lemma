@@ -112,7 +112,10 @@ export interface NotesAutosave {
  * Wires a NotesStore to an AutosaveQueue that PUTs each changed note, and
  * flushes pending saves on unmount, tab hide and page unload.
  */
-export function useNotesAutosave(documentId: string): {
+export function useNotesAutosave(
+  documentId: string,
+  { localOnly = false }: { localOnly?: boolean } = {},
+): {
   notes: NotesAutosave;
   status: SaveStatus;
   error: unknown;
@@ -172,12 +175,12 @@ export function useNotesAutosave(documentId: string): {
       store,
       update: (page, side, note) => {
         store.set(page, side, note);
-        queue.schedule(noteKey(page, side), note);
+        if (!localOnly) queue.schedule(noteKey(page, side), note);
       },
       retryNow: () => queue.retryNow(),
-      flush: () => queue.flush(),
+      flush: () => (localOnly ? Promise.resolve() : queue.flush()),
     }),
-    [store, queue],
+    [store, queue, localOnly],
   );
 
   return { notes, status, error };

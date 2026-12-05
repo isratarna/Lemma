@@ -180,12 +180,14 @@ def test_fallback_raises_last_error_and_does_not_retry_refusals() -> None:
 
 
 def test_factory(caplog: pytest.LogCaptureFixture) -> None:
-    local = make_llm(Settings(anthropic_api_key=None, ai_backends="ollama"))
+    local = make_llm(Settings(anthropic_api_key=None, ai_backends="ollama", ai_max_retries=6))
     assert isinstance(local, OpenAICompatLLM)
     assert local.provider == "ollama"
     assert local.api_key is None
     assert local.url == "http://localhost:11434/v1/chat/completions"
     assert local.models == {"fast": "qwen2.5:3b", "smart": "qwen2.5:7b"}
+    assert local.max_retries == 6
+    assert local.rate_limit_wait == 95.0
 
     with caplog.at_level(logging.WARNING):
         chain = make_llm(

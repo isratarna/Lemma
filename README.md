@@ -2,179 +2,96 @@
 
 **Study from your own slides. Miss nothing. Trust every answer.**
 
-Lemma is a web app for exam revision. You upload a course's lecture slides and past exam papers. It turns them into complete study notes where every point links to its slide, proves that no slide was skipped, shows which topics keep coming up in exams, and checks your own notes for mistakes without ever rewriting them.
+![Lemma 4-beat demo walkthrough](docs/demo.gif)
 
-> **Status: early development.** The reader, margin notes, slide processing and cited study notes work today. Most of the rest is built on the backend but not yet in the app. See [Where things stand](#where-things-stand) for the details, [PLAN.md](PLAN.md) for the roadmap and [IDEAS.md](IDEAS.md) for ideas under review.
-
----
-
-## The problem
-
-It's exam week. You have 300 slides, a stack of past papers, and not enough time.
-
-- You don't know which topics actually matter.
-- AI summaries skip slides without telling you.
-- AI answers to maths questions sound confident and are often wrong.
-- Your own notes are scattered across paper, PDFs and screenshots.
-
-## What you get
-
-- **Notes that cover everything.** Every slide is covered, and Lemma shows you the proof. No silent gaps.
-- **Every point has a source.** Each line in your notes links to the exact slide it came from.
-- **Your notes, next to the slides.** Type or draw in the margins beside each slide, like a real notebook.
-- **Answers you can trust.** Numerical answers are re-calculated with code, and mistakes in the slides themselves get flagged.
-- **Know what's coming.** Past papers are sorted by topic, so you see which topics come up most and which are rising.
-- **A second pair of eyes.** Lemma checks your notes against the slides and points out mistakes. It never edits your work.
-- **A plan up to exam day.** Past-paper-style quizzes, review reminders at the right time, and a study plan built around your weak topics and your exam date.
-
-## How it works
-
-1. **Upload** your slides and past papers.
-2. **Get** complete notes, verified answers and the exam topic trends.
-3. **Study** with your own margin notes, quizzes and a day-by-day plan.
-
-Behind the scenes, Lemma reads each slide (and runs OCR on slides that are only images), splits pages that hold several slides, and groups the course into topics. Notes are written only from those slides, and any point without a slide citation is thrown away. Coverage is then checked in code, not by asking the AI, and every slide ends up as cited, skipped with a reason, empty, or missing. The goal is zero missing.
-
-## Why not just use ChatGPT?
-
-ChatGPT writes well. It doesn't check its own work.
-
-| | ChatGPT or Claude alone | Lemma |
-|---|---|---|
-| Covers every slide | No, and it won't tell you what it skipped | Yes, with proof |
-| Maths answers | Often wrong | Re-calculated and checked |
-| Uses your past papers | Not across years | Topic trends from every paper |
-| Shows sources | Vague or made up | Exact slide for every point |
-| Remembers your progress | Forgets between chats | Tracks weak topics until exam day |
-
-Already pay for Claude or ChatGPT? The plan is to let you connect it to Lemma and use it for the writing, so you don't pay twice.
-
-## Who it's for
-
-University students with slide-heavy courses and past papers to practise from, especially in maths, engineering, science and economics.
-
-## Where things stand
-
-| Feature | Backend | In the app |
-|---|---|---|
-| Courses, PDF upload, slide reader | Done | Done |
-| Margin notes beside each page: typing and freehand ink, saved automatically | Done | Done |
-| Slide processing: text and layout, several slides per page, OCR for image-only slides | Done | Not yet |
-| Course topics and search across slides | Done | Not yet |
-| Study notes with a slide citation on every point, plus the coverage check | Done | Not yet |
-| Maths answer verifier (runs code in a sandbox to recheck answers) | Built as a library | Not yet |
-| Learner model: knowledge tracing, spaced repetition, topic trends, study plan | Built as a library | Not yet |
-| Past-paper question splitting and topic mapping | Planned | Planned |
-| Quizzes and the AI note checker | Planned | Planned |
-| Login, PowerPoint upload, delete-all, bring-your-own-AI (MCP) | Planned | Planned |
-
-## Pricing (planned)
-
-| Plan | For | Price |
-|---|---|---|
-| **Free** | Trying it out | Free, for a limited number of courses |
-| **Bring your own AI** | Students who already pay for Claude, ChatGPT or Codex | Free, and your subscription does the writing |
-| **Pro** | Unlimited courses, no setup | Paid, later |
-
-## Questions students ask
-
-**Is this cheating?**
-No. Lemma is for revision. It's not for live exams or graded assignments.
-
-**Are my slides private?**
-Yes. Your uploads are private to you. A one-click "delete everything" button is planned before launch.
-
-**What if the AI gets something wrong?**
-That's why Lemma exists. Every claim links to a slide, maths is rechecked, and coverage is proven, so mistakes are easy to spot.
-
-**Do I need a ChatGPT or Claude subscription?**
-No. Lemma can run on free AI models. If you already have a subscription, you'll be able to connect it.
-
-**Will it work with my university's slides?**
-PDF slides and past papers work today, including scanned pages. PowerPoint upload is coming.
-
-## Proof
-
-*Fill in after the evaluation, and never before:*
-
-> Tested on a real course: plain ChatGPT skipped **[X]%** of slides and got **[Y]%** of maths answers wrong. Lemma covered **100%** of slides and got **[Z]%** wrong.
+It is exam week: you have 300 slides, a stack of past papers, and an AI chat that silently skips slides and guesses numbers confidently. Lemma ingests your decks and past exams into cited study notes with a deterministic coverage audit (**0 missing**), ranks exam topics by marks per hour under a time cut-off, checks numerical answers in a candidate-blind Python sandbox, and reviews your margin notes in a separate panel without ever editing them.
 
 ---
 
-**Upload one course and see what you've been missing.**
+## Proof (`n = 19`, MIT OCW 6.041 Quiz 1, 2026-12-04)
+
+Evaluated on **MIT OCW 6.041** (5 lecture decks, 49 slides; 3 Quiz 1 papers) using [gold_6041_quiz1.json](eval/gold_6041_quiz1.json) — all `n = 19` finite-numerical questions from Spring 2009 (13) and Fall 2010 (6) taken verbatim from official OCW solutions (`gemini-3.1-flash-lite` across all 5 QA/baseline arms; `gemini-3.5-flash-lite` for course ingestion & notes; `2026-12-04`):
+
+![Lemma Phase 3 Proof Benchmark](docs/proof_6041_chart.png)
+
+| Metric | Lemma | Plain Chat (Whole Course) | Notes |
+|---|---|---|---|
+| **Answer correctness (RAG + Verifier On)** | **94.7% (18/19)** *(CI `75.4–99.1%`)* | **89.5% (17/19)** *(CI `68.6–97.1%`)* | **+5.2 pts** vs plain chat (`+5.2 pts` verifier lift over RAG-off; `+10.5 pts` over No-RAG `84.2%`). Verifier fixed `fa10-1.8` (`81/286` → `0.2673267327` = `27/101`) with `0` right answers overturned. |
+| **Slide coverage (49 slides with text)** | **61.22% cited (`30/49`)**, **`0` missing (`100%` accounted)** | **59.2% cited (`29/49`)**, **`20` silently omitted** | Lemma accounts for all `49` slides (`30` cited + `19` explicitly skipped with reasons such as outlines/admin/unfinished examples; `0` invalid citations). |
+| **Cost per course slice (49 slides, 3 exams)** | **`$0.00`** *(Free Tier)* | `$0.00` *(Free Tier)* | `1,185,698` input / `114,077` output tokens across `899` calls (`1,448.15 s` job wall time). Phase 3 eval (`n = 19`): `$0.00`, `139` calls (`465,638` in / `57,918` out). |
+
+**Real baseline failure (`1 of 2` plain-chat failures on `n = 19`):** On `sp09-1e` (*52-card deck dealt 26/26, probability player 1 gets all four aces*; OCW gold `46/833` $\approx 0.055222$), **plain chat** returned an unevaluated symbolic string `C(48, 22) / C(52, 26)` (and the bare `no_rag` baseline miscalculated `23/4998`), whereas **Lemma** retrieved Lecture 1 Slide 3 (`Discrete Uniform Law`) and simplified cleanly to **`46/833`**. *(The remaining scored item `sp09-3f` had an arithmetic typo in OCW's official Spring 2009 solution PDF: `11/12` printed vs true `11/3` computed by all models and the Python verifier; see [docs/PROOF.md](docs/PROOF.md) for the full report.)*
 
 ---
 
-## For developers
+## What Is Real vs. Mocked / Substituted
 
-### Stack
-
-| Layer | Choice |
+| Area | Status in This Repo & 6.041 Demo |
 |---|---|
-| Frontend ([web/](web/)) | Next.js 16, React 19, TypeScript, Tailwind, PDF.js, perfect-freehand |
-| Backend ([api/](api/)) | FastAPI, SQLAlchemy 2, Alembic, Pydantic v2, PyMuPDF |
-| Jobs | A database-backed queue (the `jobs` table) with retries and leases. No Redis needed. Runs inside the API in dev, or as `python -m app.worker` |
-| Data | SQLite in dev. Postgres + pgvector (Supabase) in production, with the same schema |
-| AI | Claude (Anthropic SDK), or free and local models through an OpenAI-compatible layer (Gemini, Groq, OpenRouter, GitHub Models, Ollama) with fallback between them. Voyage or local embeddings. Every call is logged with its tokens and cost, and results are cached |
-| Verifier | Sandboxed Python runner (local subprocess in dev, Docker in production) |
-| Deploy (planned) | Vercel for the frontend, Fly.io or Render for the backend |
+| **MIT OCW 6.041 slice (5 decks, 49 slides, 3 Quiz 1s)** | **Real model runs** on Gemini (`gemini-3.5-flash-lite` ingestion, notes, mapping, answer generation, note check; `gemini-3.1-flash-lite` Phase 3 evaluation). All demo Beat 1–4 inputs are warmed in `llm_cache`. |
+| **Blind code verifier & bug catches** | **Real** — caught & corrected `fa10-1.8` (`81/286` → `27/101`) in Phase 3, `sp09-1e` (`299/20825` → `0.055222`) in Phase 1, and flagged OCW's own `sp09-3f` typo (`11/12` vs `11/3`). |
+| **Slide errata example** | Real scan across Lectures 1–5 (`39` slides) found `0` errors (`0` false positives), so **1 clearly labelled confirmed planted erratum** (`6041_lecture_03.pdf` Slide 3) is seeded for the UI Beat 3 demo. |
+| **Verifier sandbox** | `LocalSubprocessSandbox` runs locally on dev; **refused at startup in `ENVIRONMENT=production`** when `VERIFIER_ENABLED=true`. Production uses remote TLS `DockerSandbox` (`gVisor runsc`), or `VERIFIER_ENABLED=false` if no sandbox VM is attached. |
+| **Embeddings & fallback LLM** | `LocalEmbedder` (`local-hash-512`) is used when `VOYAGE_API_KEY` is unset. With no API keys set, `FakeLLM` stands in deterministically for offline CI/dev. |
+| **Ink note checker (Bangla+English OCR)** | Vision OCR backend (`app/notecheck/ink.py`) is implemented and unit-tested, while the Beat 4 UI walkthrough demonstrates typed margin notes (per Phase 2 drop-priority scoping). |
 
-With no API keys set, everything runs offline on a fake model, so you can develop and run the tests without paying for anything.
+---
 
-### Quick start
+## Architecture
 
-You need Python 3.12+ and Node 24+.
+![Lemma Technical Architecture Slide](docs/architecture_slide.png)
+
+```mermaid
+flowchart LR
+  Web["Browser (Next.js 16 + PDF.js Range)"] -->|"HTTPS + Bearer JWT / Anonymous Demo"| API["FastAPI (Per-IP RateLimit + Daily SpendCap)"]
+  API -->|"Documents & PDFs"| Storage["Supabase Storage / Local Disk"]
+  API -->|"Enqueue Jobs"| DB["Postgres + pgvector (SQLite locally)"]
+  Worker["Worker (python -m app.worker)"] -->|"SKIP LOCKED / CAS"| DB
+  Worker -->|"Read Slides & Papers"| Storage
+  Worker -->|"Candidate-Blind Code"| Sandbox["Isolated Docker + gVisor Sandbox"]
+  API -->|"Stateless /verify-answer & /note-check/preview"| Sandbox
+  MCP["MCP Server (mcp/, 26 tools)"] -->|"stdio / HTTP"| API
+```
+
+- **Four beats implemented end-to-end:**
+  1. **Landing + Exam Triage (`/courses/[id]/triage`):** Signed-out `"Try the demo"` opens MIT 6.041; `"Exam in __ hours"` ranks topics by marks/hour, draws a time cut-off line, explains weights in plain language, and links rows to topic notes.
+  2. **Cited Notes + 4-Bucket Coverage (`/notes`, `/coverage`, `/documents/[id]`):** Clickable note citations flash the exact multi-slide PDF region via HTTP `Range` requests (verified against local & Supabase Storage paths); Coverage breaks down `cited`, `skipped` (clickable reasons), `no_text`, and **`0 missing`**.
+  3. **Blind Code Verifier + Slide Errata (`/papers`, `/errata`):** `"Check my answer"` runs LLM-generated Python without seeing the candidate answer and renders collapsible code/output; Errata displays cropped slide images alongside claimed vs. recomputed values and `open | confirmed | dismissed` state.
+  4. **Read-Only AI Note Checker (`/documents/[id]`):** Signed-out visitors run `POST /documents/{id}/note-check/preview` on a scratchpad beside `6041_lecture_03.pdf`; findings appear in a separate dashed panel with slide citations while student margin notes stay untouched.
+
+---
+
+## Running Locally
+
+Requires **Python 3.12+** and **Node 24+**.
 
 ```bash
-# Backend: http://localhost:8000 (interactive docs at /docs)
+# 1. Backend API (runs offline with FakeLLM + SQLite if no keys are set)
 cd api
 python -m venv .venv
-source .venv/Scripts/activate      # Windows Git Bash; use .venv/bin/activate on macOS/Linux
+source .venv/Scripts/activate          # Windows Git Bash (or .\.venv\Scripts\Activate.ps1; .venv/bin/activate on Linux/macOS)
 pip install -r requirements-dev.txt
 alembic upgrade head
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload          # http://localhost:8000/docs
 
-# Frontend: http://localhost:3000, in a second terminal
+# 2. Frontend Web (second terminal)
 cd web
 npm install
-npm run dev
+npm run dev                            # http://localhost:3000
 ```
 
-To use real models, copy `api/.env.example` to `api/.env` and set `ANTHROPIC_API_KEY`, or `AI_BACKENDS` with a free provider's key (or `AI_BACKENDS=ollama` for local models).
+- **Real models:** Copy `api/.env.example` to `api/.env` and set `ANTHROPIC_API_KEY`, or set `AI_BACKENDS=gemini` + `GEMINI_API_KEY` (or `ollama`), plus safety caps `AI_SPEND_CAP_USD`, `AI_DAILY_SPEND_CAP_USD`, and `AI_CALL_CAP`.
+- **Plan B single-VM demo stack:** `docker compose up --build` (set `DEMO_ONLY=true`, `DEMO_COURSE_IDS=<uuid>`, `VERIFIER_ENABLED=false` or TLS `DOCKER_HOST`). See [docs/DEPLOY.md](docs/DEPLOY.md) for full Plan A (Supabase + Fly.io + Vercel + remote Docker sandbox) and Plan B instructions.
+- **MCP server (26 tools):** See [mcp/README.md](mcp/README.md) to attach Claude Code, Claude Desktop, Codex CLI, or Gemini CLI.
+- **Tests & lint:**
+  - `api/`: `pytest -rs && ruff check . && ruff format --check .`
+  - `web/`: `npm run lint && npm run typecheck && npm test && npm run build`
+  - `eval/`: `PYTHONPATH=. api/.venv/Scripts/python -m pytest eval/tests`
+  - `mcp/`: `pytest && ruff check .`
 
-### Tests
+---
 
-```bash
-cd api && pytest && ruff check .
-cd web && npm test && npm run lint && npm run typecheck
-```
+## Attribution & Disclosure
 
-### Repository layout
-
-```
-api/                 FastAPI backend: API reference, config and data model in api/README.md
-  app/ai/            LLM providers, embeddings, search, usage ledger and cache
-  app/ingest/        PDF layout, slide splitting, OCR, chunking, topic extraction
-  app/jobs/          job queue and handlers
-  app/notes/         cited study notes and the coverage checker
-  app/verifier/      answer verifier and code sandbox (library)
-  app/learning/      knowledge tracing, spaced repetition, trends, planner (library)
-  app/routers/       HTTP routes
-  sandbox/           Dockerfile for the production verifier sandbox
-web/                 Next.js app: courses, upload, reader with margin pads (see web/README.md)
-docs/research/       week 0 research: competitors and the public demo dataset
-PLAN.md              roadmap, evaluation plan, access model and costs
-IDEAS.md             ideas under review
-```
-
-### Bring your own AI
-
-The core is a backend API, so it can also run as an **MCP server** (planned). That's how "Bring your own AI" will work: the student's assistant does the writing, and Lemma supplies the course data and the checks.
-
-### Evaluation
-
-The metrics and ablations, including the plain-ChatGPT baseline behind the proof numbers above, are in [PLAN.md](PLAN.md) section 5.
-
-### Data and copyright
-
-University course material stays private. The public demo uses only openly licensed material, such as an MIT OpenCourseWare course with past exams (see [docs/research/public-dataset.md](docs/research/public-dataset.md)).
+- **Course material:** Demo uses MIT OpenCourseWare **6.041 / 6.431 Probabilistic Systems Analysis and Applied Probability** (Fall 2010, Prof. John Tsitsiklis), licensed **CC BY-NC-SA 4.0** (non-commercial, attributed in `course.description` and the web workspace banner; see [docs/research/public-dataset.md](docs/research/public-dataset.md)).
+- **Prior work disclosure:** Pre-hackathon codebase is tagged at `pre-hackathon` (`56d18f1`); all hackathon additions (Phase 0–5) are documented in [CHANGELOG.md](CHANGELOG.md).

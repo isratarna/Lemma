@@ -5,3 +5,4 @@ extend = "../pyproject.toml"
 "tests/**" = ["S101", "PLR2004", "PT018", "E501"]
 # A command line tool: printing is its output, and 'scripts' imports the api's own modules.
 "seed_demo.py" = ["T201"]
+"smoke_real.py" = ["T201"]

@@ -127,6 +127,22 @@ def _tail(text: str, limit: int = _MAX_ERROR_CHARS) -> str:
     return text if len(text) <= limit else "...\n" + text[-limit:]
 
 
+def format_run_output(run: SolutionRun | None, limit: int = 2000) -> str | None:
+    """Stdout/stderr from the final sandbox attempt of ``run``, formatted concisely."""
+    if run is None or not run.attempts:
+        return None
+    res = run.attempts[-1].result
+    parts: list[str] = []
+    if res.stdout and res.stdout.strip():
+        parts.append(res.stdout.strip())
+    if res.stderr and res.stderr.strip():
+        parts.append(f"[stderr]\n{res.stderr.strip()}")
+    if not parts:
+        return None
+    text = "\n".join(parts)
+    return text if len(text) <= limit else text[: limit - 4] + "\n..."
+
+
 def parse_program_output(stdout: str) -> tuple[ComputedAnswer, Answer]:
     """Find the last JSON object line with a ``value`` key and parse it."""
     for raw in reversed(stdout.strip().splitlines()):

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { api, errorMessage, type Errata, type SlideIssue } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, errorMessage, type Errata, type IssueStatus, type SlideIssue } from "@/lib/api";
 import { slideHref } from "@/lib/citations";
 import { copyText, groupIssues, issueConfidenceLabel } from "@/lib/errata";
 import { useJob } from "@/lib/useJob";
 import { useResource } from "@/lib/useResource";
 import { Badge, Button, EmptyState, ErrorMessage, Spinner } from "@/components/ui";
+import { CodeOutputDetails } from "./CodeOutputDetails";
 import { SectionHeader, useWorkspace } from "./CourseWorkspace";
 import { JobProgress } from "./JobProgress";
 import { MathText } from "./MathText";
@@ -15,19 +16,44 @@ import { MathText } from "./MathText";
 export function ErrataSection() {
   const ws = useWorkspace();
   const { courseId, access, decks, readyKey } = ws;
-  const errata = useResource<Errata>(`errata:${courseId}:${readyKey}`, (signal) =>
-    api.getErrata(courseId, { signal }),
+  const [showDismissed, setShowDismissed] = useState(false);
+  const errata = useResource<Errata>(`errata:${courseId}:${readyKey}:${showDismissed}`, (signal) =>
+    api.getErrata(courseId, showDismissed, { signal }),
   );
 
-  const groups = errata.data ? groupIssues(errata.data.items) : [];
+  const groups = errata.data ? groupIssues(errata.data.items, { includeDismissed: showDismissed }) : [];
   const total = groups.reduce((n, g) => n + g.issues.length, 0);
+
+  function updateIssueInList(next: SlideIssue) {
+    errata.mutate((prev) => {
+      if (!prev) return prev;
+      const items =
+        !showDismissed && (next.dismissed || next.status === "dismissed")
+          ? prev.items.filter((i) => i.id !== next.id)
+          : prev.items.map((i) => (i.id === next.id ? next : i));
+      return { ...prev, items };
+    });
+  }
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Slide mistakes"
         description="Lemma redoes the maths in your slides' worked examples. If a slide's answer doesn't add up, it's listed here so you don't learn a wrong number. Check it yourself, or send the list to your lecturer."
-        actions={<CopyMarkdown courseId={courseId} disabled={total === 0} />}
+        actions={
+          <>
+            <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+              <input
+                type="checkbox"
+                checked={showDismissed}
+                onChange={(e) => setShowDismissed(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--accent)]"
+              />
+              Show dismissed
+            </label>
+            <CopyMarkdown courseId={courseId} disabled={total === 0} />
+          </>
+        }
       />
 
       {!access.readOnly && decks.length > 0 && (
@@ -65,7 +91,7 @@ export function ErrataSection() {
         <div className="space-y-6">
           <p className="text-sm text-fg-muted" role="status">
             {total} possible {total === 1 ? "error" : "errors"} in {groups.length} {groups.length === 1 ? "deck" : "decks"}.
-            A flag can be wrong, so dismiss any that turn out to be false alarms.
+            Confirm real mistakes or dismiss false alarms.
           </p>
           {groups.map((g) => (
             <section key={g.documentId} aria-labelledby={`deck-${g.documentId}`}>
@@ -78,11 +104,7 @@ export function ErrataSection() {
                     key={issue.id}
                     issue={issue}
                     readOnly={access.readOnly}
-                    onDismissed={() =>
-                      errata.mutate((prev) =>
-                        prev ? { ...prev, items: prev.items.filter((i) => i.id !== issue.id) } : prev,
-                      )
-                    }
+                    onUpdated={updateIssueInList}
                   />
                 ))}
               </ul>
@@ -115,32 +137,84 @@ function DeckCheck({ documentId, filename, onDone }: { documentId: string; filen
   );
 }
 
+function SlideImageCrop({ slideId, alt }: { slideId: string; alt: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    const ctrl = new AbortController();
+    api
+      .fetchSlideImage(slideId, { signal: ctrl.signal, noLoginRedirect: true })
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (active && !ctrl.signal.aborted) setFailed(true);
+      });
+    return () => {
+      active = false;
+      ctrl.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [slideId]);
+
+  if (failed) {
+    return (
+      <div className="flex aspect-[16/10] w-full items-center justify-center rounded border border-line bg-surface-muted text-xs text-fg-muted">
+        Slide preview unavailable
+      </div>
+    );
+  }
+  if (!src) {
+    return (
+      <div className="flex aspect-[16/10] w-full items-center justify-center rounded border border-line bg-surface-muted">
+        <Spinner label="Loading slide" />
+      </div>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- dynamic auth-fetched blob URL from /slides/{id}/image
+    <img
+      src={src}
+      alt={alt}
+      className="w-full rounded border border-line bg-white object-contain"
+    />
+  );
+}
+
 function IssueCard({
   issue,
   readOnly,
-  onDismissed,
+  onUpdated,
 }: {
   issue: SlideIssue;
   readOnly: boolean;
-  onDismissed: () => void;
+  onUpdated: (next: SlideIssue) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const effectiveStatus: IssueStatus = issue.status ?? (issue.dismissed ? "dismissed" : "open");
 
-  async function dismiss() {
+  async function setStatus(status: IssueStatus) {
     setBusy(true);
     setError(null);
     try {
-      await api.updateSlideIssue(issue.id, true);
-      onDismissed();
+      const updated = await api.updateSlideIssue(issue.id, { status });
+      onUpdated(updated);
     } catch (e) {
-      setError(errorMessage(e, "Couldn't dismiss this."));
+      setError(errorMessage(e, "Couldn't update this slide issue."));
+    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <li data-issue={issue.id} className="rounded-lg border border-line bg-surface px-4 py-3">
+    <li data-issue={issue.id} data-issue-status={effectiveStatus} className="rounded-lg border border-line bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={slideHref(issue.document_id, issue.slide_number)}
@@ -153,36 +227,69 @@ function IssueCard({
           </span>
         </Link>
         {issue.slide_title && <span className="text-sm font-medium">{issue.slide_title}</span>}
-        <Badge tone={issue.confidence >= 0.85 ? "danger" : "warning"}>{issueConfidenceLabel(issue.confidence)}</Badge>
+        {effectiveStatus === "confirmed" ? (
+          <Badge tone="danger">Confirmed error</Badge>
+        ) : effectiveStatus === "dismissed" ? (
+          <Badge tone="neutral">Dismissed</Badge>
+        ) : (
+          <Badge tone={issue.confidence >= 0.85 ? "danger" : "warning"}>{issueConfidenceLabel(issue.confidence)}</Badge>
+        )}
       </div>
-      <p className="mt-2 text-sm">
-        <MathText text={issue.claim} />
-      </p>
-      <dl className="mt-2 grid max-w-md grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        <dt className="text-fg-muted">The slide says</dt>
-        <dd className="tabular-nums">
-          <MathText text={issue.stated} />
-        </dd>
-        <dt className="text-fg-muted">Re-computed</dt>
-        <dd className="font-medium tabular-nums">
-          <MathText text={issue.computed} />
-        </dd>
-      </dl>
-      {issue.explanation && (
-        <p className="mt-2 text-sm text-fg-muted">
-          <MathText text={issue.explanation} />
-        </p>
-      )}
+
+      <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:items-start">
+        <Link
+          href={slideHref(issue.document_id, issue.slide_number)}
+          className="block overflow-hidden rounded hover:ring-2 hover:ring-accent"
+        >
+          <SlideImageCrop
+            slideId={issue.slide_id}
+            alt={`Slide ${issue.slide_number}${issue.slide_title ? `: ${issue.slide_title}` : ""}`}
+          />
+        </Link>
+        <div className="min-w-0 space-y-2.5">
+          <p className="text-sm">
+            <MathText text={issue.claim} />
+          </p>
+          <dl className="grid max-w-md grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+            <dt className="text-fg-muted">The slide says</dt>
+            <dd className="tabular-nums">
+              <MathText text={issue.stated} />
+            </dd>
+            <dt className="text-fg-muted">Re-computed</dt>
+            <dd className="font-medium text-danger tabular-nums">
+              <MathText text={issue.computed} />
+            </dd>
+          </dl>
+          {issue.explanation && (
+            <p className="text-sm text-fg-muted">
+              <MathText text={issue.explanation} />
+            </p>
+          )}
+          <CodeOutputDetails program={issue.program} output={issue.output} />
+        </div>
+      </div>
+
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
       {!readOnly && (
-        <div className="mt-2">
-          <Button onClick={() => void dismiss()} disabled={busy}>
-            {busy ? "Dismissing…" : "Dismiss: false alarm"}
-          </Button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {effectiveStatus !== "confirmed" && (
+            <Button variant="primary" onClick={() => void setStatus("confirmed")} disabled={busy}>
+              {busy ? "Saving…" : "Confirm error"}
+            </Button>
+          )}
+          {effectiveStatus !== "dismissed" ? (
+            <Button onClick={() => void setStatus("dismissed")} disabled={busy}>
+              {busy ? "Updating…" : "Dismiss: false alarm"}
+            </Button>
+          ) : (
+            <Button onClick={() => void setStatus("open")} disabled={busy}>
+              {busy ? "Restoring…" : "Restore to list"}
+            </Button>
+          )}
         </div>
       )}
     </li>

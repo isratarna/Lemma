@@ -192,6 +192,9 @@ template). Defaults are for local development.
 | `SUPABASE_JWT_AUDIENCE` / `SUPABASE_JWT_ISSUER` | defaults | `authenticated` / `{SUPABASE_URL}/auth/v1` |
 | `AUTH_LEEWAY_SECONDS`, `AUTH_JWKS_CACHE_SECONDS`, `AUTH_JWKS_MIN_REFRESH_SECONDS`, `AUTH_JWKS_TIMEOUT_SECONDS` | defaults | 10, 600, 30, 5 |
 | `DEMO_COURSE_IDS` | demo course UUIDs | empty |
+| `DEMO_ONLY` | `true` for Plan B single-VM locked demo | `false`. Blocks course creation, document uploads and persistent writes even when signed in; keeps reads and stateless `/verify-answer` & `/note-check/preview` active |
+| `AI_DAILY_SPEND_CAP_USD` / `AI_DAILY_CALL_CAP` | e.g. `5.0` / `500` | unset (UTC daily caps alongside all-time `AI_SPEND_CAP_USD` / `AI_CALL_CAP`) |
+| `AI_RATE_LIMIT_PER_MINUTE` / `AI_RATE_LIMIT_PER_HOUR` | `30` / `200` | per-IP sliding-window limit on AI/token-spending HTTP endpoints (`0` disables) |
 | `DEV_USER_EMAIL` | unused in production | `dev@lemma.local` |
 | `STORAGE_BACKEND` | `supabase` | `local` |
 | `SUPABASE_SERVICE_ROLE_KEY` | secret key (server only) | required for `supabase` storage |
@@ -292,7 +295,10 @@ cd api && TEST_DATABASE_URL=postgresql+psycopg://lemma:lemma@localhost:5432/lemm
 - [ ] A second account can't see the first account's course (404).
 - [ ] The verifier is either on a separate sandbox host (`VERIFIER_SANDBOX=docker` plus
       `DOCKER_HOST`) or turned off with `VERIFIER_ENABLED=false`. Nothing has the Docker
-      socket.
+      socket, and `ENVIRONMENT=production` refuses to boot with `VERIFIER_SANDBOX=local`.
+- [ ] Public guardrails set: `AI_DAILY_SPEND_CAP_USD`, `AI_DAILY_CALL_CAP`, and
+      `AI_RATE_LIMIT_PER_MINUTE`/`HOUR` are configured (plus `DEMO_ONLY=true` on a Plan B
+      single-VM `docker-compose.yml` deployment with uploads blocked).
 - [ ] Demo: `DEMO_COURSE_IDS` is set. Logged out, the demo course opens. Any edit attempt
       returns 403.
 - [ ] Budget alerts are set in the Anthropic console and on Fly. If you use the free

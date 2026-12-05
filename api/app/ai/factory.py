@@ -53,6 +53,8 @@ def make_openai_compat(settings: Settings) -> LLM:
                 api_key=key,
                 vision=bool(over.get("vision", preset.vision)),
                 timeout=settings.ai_timeout_seconds,
+                max_retries=settings.ai_max_retries,
+                rate_limit_wait=95.0,
             )
         )
     if not backends:
@@ -60,18 +62,33 @@ def make_openai_compat(settings: Settings) -> LLM:
     return backends[0] if len(backends) == 1 else FallbackLLM(backends)
 
 
+def _attach_caps(llm: LLM, settings: Settings) -> LLM:
+    if settings.ai_spend_cap_usd is not None:
+        llm._spend_cap_usd = settings.ai_spend_cap_usd  # type: ignore[attr-defined]
+    if settings.ai_call_cap is not None:
+        llm._call_cap = settings.ai_call_cap  # type: ignore[attr-defined]
+    if settings.ai_daily_spend_cap_usd is not None:
+        llm._daily_spend_cap_usd = settings.ai_daily_spend_cap_usd  # type: ignore[attr-defined]
+    if settings.ai_daily_call_cap is not None:
+        llm._daily_call_cap = settings.ai_daily_call_cap  # type: ignore[attr-defined]
+    return llm
+
+
 def make_llm(settings: Settings) -> LLM:
     provider = resolve_provider(settings)
     if provider == "openai_compat":
-        return make_openai_compat(settings)
+        return _attach_caps(make_openai_compat(settings), settings)
     if provider == "claude":
-        return ClaudeLLM(
-            api_key=settings.anthropic_api_key,
-            model_smart=settings.ai_model_smart,
-            model_fast=settings.ai_model_fast,
-            max_retries=settings.ai_max_retries,
-            timeout=settings.ai_timeout_seconds,
-            server_fallbacks=settings.ai_server_fallbacks,
+        return _attach_caps(
+            ClaudeLLM(
+                api_key=settings.anthropic_api_key,
+                model_smart=settings.ai_model_smart,
+                model_fast=settings.ai_model_fast,
+                max_retries=settings.ai_max_retries,
+                timeout=settings.ai_timeout_seconds,
+                server_fallbacks=settings.ai_server_fallbacks,
+            ),
+            settings,
         )
     if settings.ai_provider is None:
         log.warning(
@@ -82,7 +99,7 @@ def make_llm(settings: Settings) -> LLM:
             "!" * 78,
             "!" * 78,
         )
-    return FakeLLM()
+    return _attach_caps(FakeLLM(), settings)
 
 
 def make_embedder(settings: Settings) -> Embedder:

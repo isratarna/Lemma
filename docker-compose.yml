@@ -18,6 +18,9 @@ x-api: &api
     - path: ./api/.env
       required: false
   # These win over the same names in api/.env.
+  # Plan B public single-VM demo mode: set DEMO_ONLY=true, AUTH_MODE=supabase (or demo course),
+  # DEMO_COURSE_IDS=<uuid>, AI_DAILY_SPEND_CAP_USD=5, and either VERIFIER_ENABLED=false or a
+  # remote TLS Docker host (never mount /var/run/docker.sock or VERIFIER_SANDBOX=local publicly).
   environment:
     DATABASE_URL: postgresql+psycopg://lemma:lemma@db:5432/lemma
     STORAGE_DIR: /data/storage

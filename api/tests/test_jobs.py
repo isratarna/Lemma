@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
+from app.ai.base import SpendCapExceeded
 from app.config import Settings
 from app.jobs.queue import HANDLERS, JobContext, claim_next, dispatch, enqueue, execute, job_handler
 from app.models import Job, User, utcnow
@@ -183,3 +184,27 @@ def test_ingest_endpoint_dedupes_active_job(
 def test_unknown_job_kind_is_rejected(client: TestClient) -> None:
     with client.app.state.sessionmaker() as session, pytest.raises(ValueError, match="no handler"):
         enqueue(session, "nope", {})
+
+
+def test_spend_cap_fails_job_without_retrying(client: TestClient, settings: Settings) -> None:
+    @job_handler("test_cap")
+    def stop(_ctx: JobContext) -> None:
+        calls["cap"] = calls.get("cap", 0) + 1
+        raise SpendCapExceeded("cap reached")
+
+    try:
+        with client.app.state.sessionmaker() as session:
+            job = enqueue(
+                session,
+                "test_cap",
+                {},
+                max_attempts=3,
+                user_id=_dev_user_id(client, settings),
+            )
+        dispatch(_services(client), job.id)
+        res = client.get(f"/jobs/{job.id}").json()
+        assert (res["status"], res["attempts"]) == ("failed", 1)
+        assert calls["cap"] == 1
+        assert "SpendCapExceeded" in res["error"]
+    finally:
+        HANDLERS.pop("test_cap", None)

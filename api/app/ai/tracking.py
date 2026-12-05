@@ -17,13 +17,15 @@ import json
 import logging
 import time
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.ai.base import LLM, LLMResult, Tier, Usage, supports_vision
+from app.ai.base import LLM, LLMResult, SpendCapExceeded, Tier, Usage, supports_vision
 from app.ai.text import sha256_hex
 from app.models import LLMCacheEntry, LLMCall
 
@@ -69,6 +71,63 @@ def _canonical_prompt(prompt: str | list) -> str:
     return prompt if isinstance(prompt, str) else json.dumps(prompt, sort_keys=True)
 
 
+_UNSET = object()
+
+
+def _check_period_caps(
+    session: Session,
+    *,
+    spend_cap_usd: float | None,
+    call_cap: int | None,
+    since: datetime | None,
+    prefix: str,
+) -> None:
+    if spend_cap_usd is not None:
+        q = select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0))
+        if since is not None:
+            q = q.where(LLMCall.created_at >= since)
+        spent = float(session.scalar(q) or 0.0)
+        if spent >= spend_cap_usd:
+            raise SpendCapExceeded(
+                f"{prefix} spend cap reached (${spent:.4f} >= ${spend_cap_usd:.4f})."
+            )
+    if call_cap is not None:
+        q = select(func.count(LLMCall.id)).where(LLMCall.cache_hit.is_(False))
+        if since is not None:
+            q = q.where(LLMCall.created_at >= since)
+        calls = int(session.scalar(q) or 0)
+        if calls >= call_cap:
+            raise SpendCapExceeded(
+                f"{prefix} call cap reached ({calls} >= {call_cap} uncached calls)."
+            )
+
+
+def check_spend_cap(
+    factory: sessionmaker[Session],
+    *,
+    spend_cap_usd: float | None = None,
+    call_cap: int | None = None,
+    daily_spend_cap_usd: float | None = None,
+    daily_call_cap: int | None = None,
+) -> None:
+    """Abort before calling the model if recorded ``llm_calls`` reached total or daily caps."""
+    if all(x is None for x in (spend_cap_usd, call_cap, daily_spend_cap_usd, daily_call_cap)):
+        return
+    with factory() as session:
+        _check_period_caps(
+            session, spend_cap_usd=spend_cap_usd, call_cap=call_cap, since=None, prefix="AI"
+        )
+        if daily_spend_cap_usd is not None or daily_call_cap is not None:
+            day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            _check_period_caps(
+                session,
+                spend_cap_usd=daily_spend_cap_usd,
+                call_cap=daily_call_cap,
+                since=day_start,
+                prefix="Daily AI",
+            )
+
+
 class TrackedLLM:
     def __init__(
         self,
@@ -80,6 +139,10 @@ class TrackedLLM:
         document_id: uuid.UUID | None = None,
         job_id: uuid.UUID | None = None,
         cache: bool = True,
+        spend_cap_usd: Any = _UNSET,
+        call_cap: Any = _UNSET,
+        daily_spend_cap_usd: Any = _UNSET,
+        daily_call_cap: Any = _UNSET,
     ) -> None:
         self.llm = llm
         self.factory = factory
@@ -88,6 +151,20 @@ class TrackedLLM:
         self.document_id = document_id
         self.job_id = job_id
         self.cache = cache
+        self.spend_cap_usd: float | None = (
+            getattr(llm, "_spend_cap_usd", None) if spend_cap_usd is _UNSET else spend_cap_usd
+        )
+        self.call_cap: int | None = (
+            getattr(llm, "_call_cap", None) if call_cap is _UNSET else call_cap
+        )
+        self.daily_spend_cap_usd: float | None = (
+            getattr(llm, "_daily_spend_cap_usd", None)
+            if daily_spend_cap_usd is _UNSET
+            else daily_spend_cap_usd
+        )
+        self.daily_call_cap: int | None = (
+            getattr(llm, "_daily_call_cap", None) if daily_call_cap is _UNSET else daily_call_cap
+        )
 
     @property
     def supports_vision(self) -> bool:
@@ -105,6 +182,10 @@ class TrackedLLM:
             document_id=self.document_id,
             job_id=self.job_id,
             cache=self.cache,
+            spend_cap_usd=self.spend_cap_usd,
+            call_cap=self.call_cap,
+            daily_spend_cap_usd=self.daily_spend_cap_usd,
+            daily_call_cap=self.daily_call_cap,
         )
 
     # -- ledger / cache ----------------------------------------------------------------
@@ -160,6 +241,13 @@ class TrackedLLM:
             usage = self._hit_usage(entry, started)
             self._record(usage)
             return LLMResult(text=str(entry.result.get("text", "")), usage=usage)
+        check_spend_cap(
+            self.factory,
+            spend_cap_usd=self.spend_cap_usd,
+            call_cap=self.call_cap,
+            daily_spend_cap_usd=self.daily_spend_cap_usd,
+            daily_call_cap=self.daily_call_cap,
+        )
         result = self.llm.generate(system=system, prompt=prompt, tier=tier, max_tokens=max_tokens)
         self._record(result.usage)
         self._store(key, result.usage.model, {"text": result.text})
@@ -187,6 +275,13 @@ class TrackedLLM:
                 usage = self._hit_usage(entry, started)
                 self._record(usage)
                 return obj, usage
+        check_spend_cap(
+            self.factory,
+            spend_cap_usd=self.spend_cap_usd,
+            call_cap=self.call_cap,
+            daily_spend_cap_usd=self.daily_spend_cap_usd,
+            daily_call_cap=self.daily_call_cap,
+        )
         obj, usage = self.llm.generate_json(
             system=system, prompt=prompt, schema=schema, tier=tier, max_tokens=max_tokens
         )

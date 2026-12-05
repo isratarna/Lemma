@@ -9,14 +9,16 @@ import {
   STATUS_LABELS,
   STATUS_ORDER,
   backfilledSlideIds,
+  coverageBuckets,
   coverageDecks,
   coverageHeadline,
   statusCounts,
+  type BucketKey,
   type CellStatus,
   type CoverageCell,
 } from "@/lib/coverage";
 import { useResource } from "@/lib/useResource";
-import { Button, EmptyState, ErrorMessage, ProgressBar, Spinner } from "@/components/ui";
+import { Button, EmptyState, ErrorMessage, Spinner } from "@/components/ui";
 import { SectionHeader, useWorkspace } from "./CourseWorkspace";
 
 /** Shape, symbol and colour per status, so the grid never relies on colour alone. */
@@ -152,19 +154,61 @@ export function CoverageSection() {
   );
 }
 
+const BUCKET_BAR_CLASS: Record<BucketKey, string> = {
+  cited: "bg-accent",
+  skipped: "coverage-hatch border-x border-line-strong",
+  no_text: "bg-line",
+  missing: "bg-danger",
+};
+
+const BUCKET_DOT_CLASS: Record<BucketKey, string> = {
+  cited: "bg-accent",
+  skipped: "coverage-hatch border border-line-strong",
+  no_text: "bg-line-strong",
+  missing: "bg-danger",
+};
+
 function Headline({ coverage, notesHref }: { coverage: Coverage; notesHref: string }) {
   const h = coverageHeadline(coverage);
+  const buckets = coverageBuckets(coverage);
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
       <p className="text-2xl font-semibold tracking-tight tabular-nums" data-testid="coverage-headline">
         {h.text}
       </p>
-      <ProgressBar
-        className="mt-3"
-        label="Slides covered by the notes"
-        value={h.total ? h.cited / h.total : 0}
-      />
-      <p className="mt-2 text-sm text-fg-muted">
+      <div
+        role="img"
+        aria-label={buckets.map((b) => `${b.label} ${b.count}`).join(", ")}
+        data-testid="coverage-bar"
+        className="mt-3 flex h-3 w-full overflow-hidden rounded-full border border-line bg-surface-muted"
+      >
+        {buckets
+          .filter((b) => b.count > 0)
+          .map((b) => (
+            <div
+              key={b.key}
+              data-bucket={b.key}
+              style={{ width: `${Math.max(b.percent, 2)}%` }}
+              className={`h-full transition-[width] duration-500 ${BUCKET_BAR_CLASS[b.key]}`}
+              title={`${b.label}: ${b.count}`}
+            />
+          ))}
+      </div>
+      <ul className="mt-2.5 flex flex-wrap gap-2 text-xs" aria-label="Coverage buckets">
+        {buckets.map((b) => (
+          <li key={b.key}>
+            <a
+              href={`#${b.anchorId}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-muted/60 px-2.5 py-1 text-fg hover:border-accent hover:bg-accent-soft"
+            >
+              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${BUCKET_DOT_CLASS[b.key]}`} />
+              <span>{b.label}</span>
+              <span className="font-semibold tabular-nums">{b.count}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2.5 text-sm text-fg-muted">
         {!coverage.generated ? (
           <>
             No study notes yet.{" "}
@@ -261,17 +305,24 @@ function GapList({
       {slides.length === 0 ? (
         <p className="mt-1 text-sm text-fg-muted">{empty}</p>
       ) : (
-        <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface text-sm">
+        <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface text-sm">
           {slides.map((s) => (
-            <li key={s.slide_id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
-              <Link href={slideHref(s.document_id, s.number)} className="shrink-0 font-medium text-accent hover:underline">
-                Slide {s.number}
+            <li key={s.slide_id}>
+              <Link
+                href={slideHref(s.document_id, s.number)}
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2 transition-colors hover:bg-surface-muted"
+              >
+                <span className="shrink-0 font-medium text-accent">Slide {s.number}</span>
+                {deckNames?.get(s.document_id) && (
+                  <span className="text-xs text-fg-muted">{deckNames.get(s.document_id)}</span>
+                )}
+                {s.title && <span className="min-w-0 truncate font-medium">{s.title}</span>}
+                {showReason && s.reason && (
+                  <span className="basis-full text-fg-muted underline-offset-2 hover:underline sm:basis-auto">
+                    {s.reason}
+                  </span>
+                )}
               </Link>
-              {deckNames?.get(s.document_id) && (
-                <span className="text-xs text-fg-muted">{deckNames.get(s.document_id)}</span>
-              )}
-              {s.title && <span className="min-w-0 truncate">{s.title}</span>}
-              {showReason && s.reason && <span className="basis-full text-fg-muted sm:basis-auto">{s.reason}</span>}
             </li>
           ))}
         </ul>

@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.db import make_engine, make_sessionmaker
 from app.jobs import handlers as _job_handlers  # noqa: F401 - registers handlers
 from app.jobs.queue import claim_next, execute
+from app.papers.verifying import assert_safe_verifier_sandbox
 from app.services import build_services
 
 log = logging.getLogger("app.worker")
@@ -32,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
+    assert_safe_verifier_sandbox(settings)
     engine = make_engine(settings.database_url)
     services = build_services(settings, engine, make_sessionmaker(engine))
     worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:6]}"

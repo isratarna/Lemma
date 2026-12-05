@@ -4,16 +4,20 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app import schemas
+from app.ai.base import SpendCapExceeded
 from app.auth import router as auth
 from app.config import Settings, get_settings
 from app.db import make_engine, make_sessionmaker
 from app.deps import ensure_dev_user
 from app.jobs import handlers as _job_handlers  # noqa: F401 - registers job handlers
+from app.papers.verifying import assert_safe_verifier_sandbox
+from app.rate_limit import IPRateLimiter
 from app.routers import (
     courses,
     documents,
@@ -27,7 +31,7 @@ from app.routers import (
     study_notes,
 )
 from app.services import build_services
-from app.storage import LocalStorage
+from app.storage_supabase import make_storage
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        assert_safe_verifier_sandbox(settings)
         engine = make_engine(settings.database_url)
         app.state.engine = engine
         app.state.sessionmaker = make_sessionmaker(engine)
@@ -59,7 +64,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.storage = LocalStorage(settings.storage_dir)
+    app.state.storage = make_storage(settings)
+    app.state.ai_rate_limiter = IPRateLimiter()
+
+    @app.exception_handler(SpendCapExceeded)
+    def _spend_cap_handler(_request: Request, exc: SpendCapExceeded) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": str(exc)},
+        )
 
     app.add_middleware(
         CORSMiddleware,

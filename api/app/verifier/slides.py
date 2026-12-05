@@ -15,7 +15,7 @@ from app.verifier.answers import Tolerance
 from app.verifier.config import VerifierSettings
 from app.verifier.llm import LLM, Tier, UsageTotal, generate_structured
 from app.verifier.sandbox.base import Sandbox
-from app.verifier.verify import Verification, verify_answer
+from app.verifier.verify import Verification, format_run_output, verify_answer
 
 DEFAULT_MAX_CLAIMS = 8
 
@@ -41,6 +41,8 @@ class SlideIssue(BaseModel):
     #: 0..1, how sure we are that the slide (not the verifier) is wrong.
     confidence: float
     inputs: list[str] = Field(default_factory=list)
+    program: str | None = None
+    output: str | None = None
 
 
 class ClaimCheck(BaseModel):
@@ -135,6 +137,8 @@ def check_slide(
                         explanation=_explanation(claim, v),
                         confidence=_confidence(v),
                         inputs=claim.inputs,
+                        program=v.primary.program if v.primary else None,
+                        output=format_run_output(v.primary),
                     )
                 )
     return SlideCheck(

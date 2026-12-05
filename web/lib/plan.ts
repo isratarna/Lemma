@@ -1,4 +1,6 @@
 /** Formatting and small decisions for the study plan, triage, mastery and review cards. */
+import type { Topic } from "./api";
+import type { Deck, SlideIndex } from "./citations";
 import type {
   ExamSettingsInput,
   Mastery,
@@ -212,4 +214,34 @@ export function pointsPerHour(v: number): string {
   const pts = v * 100;
   const n = pts >= 10 ? Math.round(pts) : Math.round(pts * 10) / 10;
   return `${n} ${n === 1 ? "point" : "points"}`;
+}
+
+/** Map each topic id to the study-notes chapter + anchor URL where its bullets live. */
+export function buildTopicNotesLinks(
+  courseId: string,
+  decks: readonly Deck[],
+  topics: readonly Pick<Topic, "id" | "slide_ids">[],
+  slideIndex: SlideIndex,
+): Map<string, string> {
+  const base = `/courses/${encodeURIComponent(courseId)}/notes`;
+  const deckOrder = new Map(decks.map((d, i) => [d.document.id, i]));
+  const out = new Map<string, string>();
+  for (const t of topics) {
+    let bestDoc: string | null = null;
+    let bestRank = Infinity;
+    for (const sid of t.slide_ids) {
+      const ref = slideIndex.byId.get(sid);
+      if (!ref) continue;
+      const rank = deckOrder.get(ref.documentId) ?? Infinity;
+      if (rank < bestRank) {
+        bestRank = rank;
+        bestDoc = ref.documentId;
+      }
+    }
+    out.set(
+      t.id,
+      bestDoc ? `${base}?chapter=${encodeURIComponent(bestDoc)}#topic-${encodeURIComponent(t.id)}` : base,
+    );
+  }
+  return out;
 }

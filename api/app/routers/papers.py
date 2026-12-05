@@ -5,7 +5,16 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from sqlalchemy import func, select
 
 from app import schemas
@@ -44,6 +53,7 @@ from app.papers.jobs import (
 from app.papers.mapping import set_manual
 from app.papers.segment import ensure_paper
 from app.papers.verifying import verify_final
+from app.rate_limit import limit_ai_requests
 
 router = APIRouter(tags=["past papers"])
 
@@ -85,6 +95,7 @@ def _topic_rows(
 def _answer(row: ReferenceAnswer | None) -> schemas.ReferenceAnswer | None:
     if row is None:
         return None
+    detail = row.verification if isinstance(row.verification, dict) else {}
     return schemas.ReferenceAnswer(
         answer=row.answer,
         final_answer=row.final_answer,
@@ -95,6 +106,10 @@ def _answer(row: ReferenceAnswer | None) -> schemas.ReferenceAnswer | None:
         computed=row.computed,
         corrected_answer=row.corrected_answer,
         grading_answer=row.corrected_answer or row.final_answer,
+        program=detail.get("program"),
+        output=detail.get("output"),
+        method=detail.get("method"),
+        attempts=detail.get("attempts"),
         model=row.model,
         created_at=row.created_at,
     )
@@ -225,7 +240,11 @@ def update_paper(
     return _paper_out(db, document, paper)
 
 
-@router.post("/documents/{document_id}/segment", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/documents/{document_id}/segment",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def segment(
     document_id: uuid.UUID,
     db: DbSession,
@@ -302,7 +321,11 @@ def set_question_topics(
     return _question_detail(db, question)
 
 
-@router.post("/courses/{course_id}/questions/map", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/courses/{course_id}/questions/map",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def map_course_questions(
     course_id: uuid.UUID,
     db: DbSession,
@@ -372,7 +395,11 @@ def mapping_eval(
 # -- reference answers ---------------------------------------------------------------------
 
 
-@router.post("/courses/{course_id}/answers", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/courses/{course_id}/answers",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def generate_answers(
     course_id: uuid.UUID,
     db: DbSession,
@@ -413,7 +440,11 @@ def generate_answers(
     return _job(job)
 
 
-@router.post("/questions/{question_id}/answer", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/questions/{question_id}/answer",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def regenerate_answer(
     question_id: uuid.UUID,
     db: DbSession,
@@ -574,14 +605,21 @@ def _issues(db: DbSession, where: Any, *, include_dismissed: bool) -> list[schem
             explanation=issue.explanation,
             confidence=issue.confidence,
             inputs=list(issue.inputs),
+            status=issue.status,  # type: ignore[arg-type]
             dismissed=issue.dismissed,
+            program=issue.program,
+            output=issue.output,
             created_at=issue.created_at,
         )
         for issue, slide, document in db.execute(query)
     ]
 
 
-@router.post("/documents/{document_id}/check-slides", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/documents/{document_id}/check-slides",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def check_slides(
     document_id: uuid.UUID,
     db: DbSession,
@@ -634,7 +672,7 @@ def slide_issues(
 def update_slide_issue(
     issue_id: uuid.UUID, body: schemas.SlideIssueUpdate, db: DbSession, user: CurrentUser
 ) -> schemas.SlideIssue:
-    """Mark a flagged claim as a false alarm (``dismissed``), or restore it."""
+    """Confirm a flagged erratum, mark it as a false alarm (``dismissed``), or reopen it."""
     row = db.execute(
         select(SlideIssueRow, Course)
         .join(Course, Course.id == SlideIssueRow.course_id)
@@ -644,7 +682,12 @@ def update_slide_issue(
         raise not_found("Slide issue")
     issue, course = row
     check_course_access(user, course, what="Slide issue")
-    issue.dismissed = body.dismissed
+    if body.status is not None:
+        issue.status = body.status
+        issue.dismissed = body.status == "dismissed"
+    elif body.dismissed is not None:
+        issue.dismissed = body.dismissed
+        issue.status = "dismissed" if body.dismissed else "open"
     db.commit()
     [out] = _issues(db, SlideIssueRow.id == issue.id, include_dismissed=True)
     return out
@@ -656,11 +699,12 @@ def errata(
     db: DbSession,
     user: CurrentUser,
     format: Literal["json", "markdown"] = "json",
+    include_dismissed: bool = False,
 ) -> schemas.Errata | Response:
-    """Every open slide issue of the course, for the lecturer. ``format=markdown`` returns
-    ``text/markdown`` ready to paste into an email."""
+    """Every open/confirmed slide issue of the course, for the lecturer. ``format=markdown``
+    returns ``text/markdown`` ready to paste into an email."""
     course = get_owned_course(db, user, course_id)
-    items = _issues(db, SlideIssueRow.course_id == course.id, include_dismissed=False)
+    items = _issues(db, SlideIssueRow.course_id == course.id, include_dismissed=include_dismissed)
     checked = db.scalar(
         select(func.count(SlideCheck.slide_id))
         .join(Document, Document.id == SlideCheck.document_id)
@@ -684,7 +728,7 @@ def errata(
 # -- ad-hoc answer check ---------------------------------------------------------------------
 
 
-@router.post("/courses/{course_id}/verify-answer")
+@router.post("/courses/{course_id}/verify-answer", dependencies=[Depends(limit_ai_requests)])
 def verify_answer_endpoint(
     course_id: uuid.UUID,
     body: schemas.VerifyRequest,
@@ -722,4 +766,8 @@ def verify_answer_endpoint(
         corrected_answer=out.corrected,
         solutions_agree=detail.get("solutions_agree"),
         duration_ms=detail.get("duration_ms"),
+        program=detail.get("program"),
+        output=detail.get("output"),
+        method=detail.get("method"),
+        attempts=detail.get("attempts"),
     )

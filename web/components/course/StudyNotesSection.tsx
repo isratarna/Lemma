@@ -200,15 +200,28 @@ function NoteSectionView({ section, index }: { section: NoteSection; index: Slid
         <p className="mt-2 text-sm text-fg-muted">No points in this section.</p>
       ) : (
         <ul className="mt-3 space-y-2.5">
-          {section.points.map((p, i) => (
-            <li key={i} className="flex gap-2.5 leading-relaxed">
-              <span aria-hidden className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-fg-muted" />
-              <div className="min-w-0">
-                <MathText text={p.text} />{" "}
-                <SlideChips links={citationLinks(p.slide_ids, index)} label="Cited slides" className="ml-0.5" />
-              </div>
-            </li>
-          ))}
+          {section.points.map((p, i) => {
+            const links = citationLinks(p.slide_ids, index);
+            const first = links[0];
+            return (
+              <li key={i} className="flex gap-2.5 leading-relaxed">
+                <span aria-hidden className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-fg-muted" />
+                <div className="min-w-0">
+                  {first ? (
+                    <Link
+                      href={first.href}
+                      className="text-fg underline-offset-2 hover:text-accent hover:underline"
+                    >
+                      <MathText text={p.text} />
+                    </Link>
+                  ) : (
+                    <MathText text={p.text} />
+                  )}{" "}
+                  <SlideChips links={links} label="Cited slides" className="ml-0.5" />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {section.skipped.length > 0 && (

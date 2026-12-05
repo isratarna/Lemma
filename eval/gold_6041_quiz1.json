@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "description": "All finite-numerical leaf questions from MIT OCW 6.041 Quiz 1 Spring 2009 and Quiz 1 Fall 2010 (n = 19), with official OCW solution values.",
+  "selection_rule": "Include every leaf question across 6041_quiz1_spring_2009.pdf (13) and 6041_quiz1_fall_2010.pdf (6) whose official OCW answer is a finite numeric scalar or fixed numeric tuple. Exclude conceptual MCQs (1a,1c,1f,1h), symbolic-parameter formulas (1b), yes/no items (2b,3c), whole-PMF distributions (1.1,1.5,3a,3b,3g,3h), and proofs/counterexamples (2.1-2.3). Complete verbatim exam stems and transcribed joint-PMF tables from the exam PDFs are included where paper splitting omitted parent setups or table grids.",
+  "excluded_items": {
+    "6041_quiz1_spring_2009.pdf": ["1(a)", "1(b)", "1(c)", "1(f)", "1(h)", "2(b)", "3(a)", "3(b)", "3(c)", "3(g)", "3(h)"],
+    "6041_quiz1_fall_2010.pdf": ["1.1", "1.5", "2.1", "2.2", "2.3"]
+  },
+  "answers": [
+    {
+      "id": "sp09-1d",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "1(d)",
+      "marks": 4,
+      "question": "For a biased coin, the probability of \"heads\" is 1/3. Let h be the number of heads in five independent coin tosses. What is the probability P(first toss is a head | h = 1 or h = 5)?",
+      "gold": "17/81",
+      "note": "OCW exact: ((1/3)*(2/3)^4 + (1/3)^5) / (5*(1/3)*(2/3)^4 + (1/3)^5) = 17/81"
+    },
+    {
+      "id": "sp09-1e",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "1(e)",
+      "marks": 4,
+      "question": "A well-shuffled deck of 52 cards is dealt evenly to two players (26 cards each). What is the probability that player 1 gets all the aces?",
+      "gold": "46/833",
+      "note": "OCW exact: C(48,22) / C(52,26) = 46/833"
+    },
+    {
+      "id": "sp09-1g",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "1(g)",
+      "marks": 4,
+      "question": "To obtain a driving licence, Mina needs to pass her driving test. Every time Mina takes a driving test, with probability 1/2, she will clear the test independent of her past. Mina failed her first test. Given this, let Y be the additional number of tests Mina takes before obtaining a licence. Find E[Y].",
+      "gold": "2",
+      "note": "OCW MCQ target E[Y] = 1/p = 2"
+    },
+    {
+      "id": "sp09-1i",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "1(i)",
+      "marks": 4,
+      "question": "Suppose you play a matching coins game with your friend as follows. Both you and your friend have a coin. Each time, you two reveal a side (i.e. H or T) of your coin to each other simultaneously. If the sides match, you WIN $1 from your friend and if sides do not match then you lose $1 to your friend. Your friend has a complicated (unknown) strategy in selecting the sides over time. You decide to go with the following simple strategy. Every time, you will toss your unbiased coin independently of everything else, and you will reveal its outcome to your friend (of course, your friend does not know the outcome of your random toss until you reveal it). What is your expected average gain/loss per round?",
+      "gold": "0",
+      "note": "OCW MCQ target E[X_i] = 0"
+    },
+    {
+      "id": "sp09-1j",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "1(j)",
+      "marks": 4,
+      "question": "Let X_i, 1 <= i <= 4 be independent Bernoulli random variables each with mean p = 0.1. Let X = sum_{i=1}^4 X_i. That is, X is a Binomial random variable with parameters n = 4 and p = 0.1. Find E[X_1 | X = 2].",
+      "gold": "0.5",
+      "note": "OCW MCQ target E[X_1 | X = 2] = 0.5"
+    },
+    {
+      "id": "sp09-2a",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "2(a)",
+      "marks": 5,
+      "question": "Alice and Bob both need to buy a bicycle. The bike store has a stock of four green, three yellow, and two red bikes. Alice randomly picks one of the bikes and buys it. Immediately after, Bob does the same. The sale price of the green, yellow, and red bikes are $300, $200 and $100, respectively. Let A be the event that Alice bought a green bike, and B be the event that Bob bought a green bike. What is P(A)? What is P(A|B)? Give both values separated by a comma.",
+      "gold": "4/9, 3/8",
+      "note": "OCW solution: P(A) = 4/9 and P(A|B) = 3/8"
+    },
+    {
+      "id": "sp09-2c",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "2(c)",
+      "marks": 5,
+      "question": "Alice and Bob both need to buy a bicycle. The bike store has a stock of four green, three yellow, and two red bikes. Alice randomly picks one of the bikes and buys it. Immediately after, Bob does the same. The sale price of the green, yellow, and red bikes are $300, $200 and $100, respectively. Let A be the event that Alice bought a green bike, and B be the event that Bob bought a green bike. What is the probability that at least one of them bought a green bike?",
+      "gold": "13/18",
+      "note": "OCW solution: 13/18 = 0.722"
+    },
+    {
+      "id": "sp09-2d",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "2(d)",
+      "marks": 5,
+      "question": "Alice and Bob both need to buy a bicycle. The bike store has a stock of four green, three yellow, and two red bikes. Alice randomly picks one of the bikes and buys it. Immediately after, Bob does the same. The sale price of the green, yellow, and red bikes are $300, $200 and $100, respectively. Let A be the event that Alice bought a green bike, and B be the event that Bob bought a green bike. What is the probability that Alice and Bob bought bicycles of different colors?",
+      "gold": "13/18",
+      "note": "OCW solution: 13/18 = 0.722"
+    },
+    {
+      "id": "sp09-2e",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "2(e)",
+      "marks": 5,
+      "question": "Alice and Bob both need to buy a bicycle. The bike store has a stock of four green, three yellow, and two red bikes. Alice randomly picks one of the bikes and buys it. Immediately after, Bob does the same. The sale price of the green, yellow, and red bikes are $300, $200 and $100, respectively. Let A be the event that Alice bought a green bike, and B be the event that Bob bought a green bike. Given that Bob bought a green bike, what is the expected value of the amount of money spent by Alice (in dollars)?",
+      "gold": "212.5",
+      "note": "OCW solution: $212.50"
+    },
+    {
+      "id": "sp09-2f",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "2(f)",
+      "marks": 5,
+      "question": "Alice and Bob both need to buy a bicycle. The bike store has a stock of four green, three yellow, and two red bikes. Alice randomly picks one of the bikes and buys it. Immediately after, Bob does the same. The sale price of the green, yellow, and red bikes are $300, $200 and $100, respectively. Let A be the event that Alice bought a green bike, and B be the event that Bob bought a green bike. Let G be the number of green bikes that remain in the store after Alice and Bob's visit. Compute P(B | G = 3).",
+      "gold": "1/2",
+      "note": "OCW solution: 1/2"
+    },
+    {
+      "id": "sp09-3d",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "3(d)",
+      "marks": 5,
+      "question": "Magic Games Inc. sells magic 4-sided dice in pairs. Xavier and Yvonne buy a pair of dice and roll the two dice together. Let X be the outcome of Xavier's die and Y the outcome of Yvonne's die, each taking values in {1, 2, 3, 4}. Their joint PMF from the figure is p_{X,Y}(x, y) = 1/10 if x = y (i.e. for (1,1), (2,2), (3,3), (4,4)), and p_{X,Y}(x, y) = 1/20 if x != y. Zach and Wendy buy another pair of 4-sided dice; let Z be Zach's outcome and W be Wendy's outcome in {1, 2, 3, 4}. Their joint PMF from the figure has columns p_{Z,W}(z, w) = 1/12 for z in {1, 3} and all w in {1, 2, 3, 4}, and p_{Z,W}(z, w) = 1/24 for z in {2, 4} and all w in {1, 2, 3, 4}. Alice buys a coin that comes up heads with probability 3/4. First, she tosses her coin. If heads, she rolls Xavier and Yvonne's dice pair; if tails, she rolls Zach and Wendy's dice pair instead. What is the probability that she rolls a double, i.e., that both dice in the pair she rolls show the same number?",
+      "gold": "29/80",
+      "note": "OCW solution: 58/160 = 29/80 = 0.3625"
+    },
+    {
+      "id": "sp09-3e",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "3(e)",
+      "marks": 5,
+      "question": "Magic Games Inc. sells magic 4-sided dice in pairs. Xavier and Yvonne buy a pair of dice and roll the two dice together. Let X be the outcome of Xavier's die and Y the outcome of Yvonne's die, each taking values in {1, 2, 3, 4}. Their joint PMF from the figure is p_{X,Y}(x, y) = 1/10 if x = y, and p_{X,Y}(x, y) = 1/20 if x != y. Zach and Wendy buy another pair of 4-sided dice; let Z be Zach's outcome and W be Wendy's outcome in {1, 2, 3, 4}. Their joint PMF from the figure has p_{Z,W}(z, w) = 1/12 for z in {1, 3} and all w in {1, 2, 3, 4}, and p_{Z,W}(z, w) = 1/24 for z in {2, 4} and all w in {1, 2, 3, 4}. Alice buys a coin that comes up heads with probability 3/4. She tosses her coin. If heads, she takes Xavier and Yvonne's dice pair and rolls the dice repeatedly until she gets a double; if tails, she does the same with Zach and Wendy's dice. What is the expected number of times she will need to roll the dice pair she chooses? (Repeated rolls of the chosen pair are independent.)",
+      "gold": "23/8",
+      "note": "OCW solution: 23/8 = 2.875"
+    },
+    {
+      "id": "sp09-3f",
+      "paper": "6041_quiz1_spring_2009.pdf",
+      "label": "3(f)",
+      "marks": 5,
+      "question": "Alice has a coin that on each toss comes up heads with probability 3/4. She tosses the coin repeatedly until she has seen a total of 11 heads. Let R be the number of tails she sees. Find E[R]. (Assume independent tosses.)",
+      "gold": "11/12",
+      "note": "OCW solution: 11/12 = 0.9167"
+    },
+    {
+      "id": "fa10-1.2",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.2",
+      "marks": 10,
+      "question": "Jon and Stephen start their commutes promptly at 8am. Stephen drives and when all traffic lights on his route are green, the entire trip takes 18 minutes. Stephen's route includes 5 traffic lights, each of which is red with probability 1/3, independent of every other light. Each red traffic light that he encounters adds 1 minute to his commute. Given that Stephen's commute took him at most 19 minutes, what is the expected number of red lights that he encountered?",
+      "gold": "5/7",
+      "note": "OCW solution: 5/7"
+    },
+    {
+      "id": "fa10-1.3",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.3",
+      "marks": 10,
+      "question": "Stephen drives and when all traffic lights on his route are green, the entire trip takes 18 minutes. Stephen's route includes 5 traffic lights, each of which is red with probability 1/3, independent of every other light. Each red traffic light that he encounters adds 1 minute to his commute. Given that the last red light encountered by Stephen was the fourth light, what is the conditional variance of the total number of red lights he encountered?",
+      "gold": "2/3",
+      "note": "OCW solution: 6/9 = 2/3"
+    },
+    {
+      "id": "fa10-1.4",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.4",
+      "marks": 10,
+      "question": "Stephen drives and when all traffic lights on his route are green, the entire trip takes 18 minutes. Stephen's route includes 5 traffic lights, each of which is red with probability 1/3, independent of every other light. Each red traffic light that he encounters adds 1 minute to his commute. Given that Stephen encountered a total of three red lights, what is the probability that exactly two out of the first three lights were red?",
+      "gold": "3/5",
+      "note": "OCW solution: 3/5"
+    },
+    {
+      "id": "fa10-1.6",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.6",
+      "marks": 10,
+      "question": "Jon and Stephen both start their commutes promptly at 8am. Stephen drives: when all traffic lights are green, his trip takes 18 minutes; his route has 5 traffic lights, each red with probability 1/3 independently, and each red light adds 1 minute. Jon walks a total of 20 minutes from his home to a station and from a station to his office, and waits X minutes for a subway train, where X has the discrete uniform distribution on {0, 1, 2, 3} (all four values equally likely, independent of Stephen's traffic lights). Given that there was exactly one person arriving at exactly 8:20am, what is the probability that this person was Jon?",
+      "gold": "163/403",
+      "note": "OCW exact: ((1/4)*(1 - C(5,2)*(1/3)^2*(2/3)^3)) / ((1/4)*(1 - 80/243) + (3/4)*(80/243)) = 163/403"
+    },
+    {
+      "id": "fa10-1.7",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.7",
+      "marks": 10,
+      "question": "Jon and Stephen both start their commutes promptly at 8am. Stephen drives: when all traffic lights are green, his trip takes 18 minutes; his route has 5 traffic lights, each red with probability 1/3 independently, and each red light adds 1 minute. Jon walks a total of 20 minutes from his home to a station and from a station to his office, and waits X minutes for a subway train, where X has the discrete uniform distribution on {0, 1, 2, 3} (all four values equally likely, independent of Stephen's traffic lights). What is the probability that Stephen's commute takes at most as long as Jon's commute?",
+      "gold": "101/108",
+      "note": "OCW formula exact value 101/108 = 0.9352"
+    },
+    {
+      "id": "fa10-1.8",
+      "paper": "6041_quiz1_fall_2010.pdf",
+      "label": "1.8",
+      "marks": 10,
+      "question": "Jon and Stephen both start their commutes promptly at 8am. Stephen drives: when all traffic lights are green, his trip takes 18 minutes; his route has 5 traffic lights, each red with probability 1/3 independently, and each red light adds 1 minute. Jon walks a total of 20 minutes from his home to a station and from a station to his office, and waits X minutes for a subway train, where X has the discrete uniform distribution on {0, 1, 2, 3} (all four values equally likely, independent of Stephen's traffic lights). Given that Stephen's commute took at most as long as Jon's, what is the conditional probability that Jon waited 3 minutes for his train?",
+      "gold": "27/101",
+      "note": "OCW exact value 27/101 = 0.2673"
+    }
+  ]
+}

@@ -4,17 +4,26 @@ import uuid
 from collections import defaultdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+import pymupdf
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import case, func, select
 
 from app import schemas
 from app.ai.search import search_course
 from app.ai.tracking import record_usage
 from app.db import DbSession
-from app.deps import CurrentUser, ServicesDep, get_owned_course, get_owned_document, not_found
+from app.deps import (
+    CurrentUser,
+    ServicesDep,
+    StorageDep,
+    get_owned_course,
+    get_owned_document,
+    not_found,
+)
 from app.ingest.jobs import enqueue_ingest, enqueue_topics
 from app.jobs.queue import dispatch, retry
 from app.models import Job, LLMCall, Slide, Topic, TopicSlide
+from app.rate_limit import limit_ai_requests
 
 router = APIRouter(tags=["ingestion"])
 
@@ -22,7 +31,11 @@ router = APIRouter(tags=["ingestion"])
 # -- documents -----------------------------------------------------------------------------
 
 
-@router.post("/documents/{document_id}/ingest", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/documents/{document_id}/ingest",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def ingest(
     document_id: uuid.UUID,
     db: DbSession,
@@ -53,6 +66,51 @@ def get_slide(slide_id: uuid.UUID, db: DbSession, user: CurrentUser) -> schemas.
     # Access is checked on the parent document (owner, or a demo course for reads).
     get_owned_document(db, user, slide.document_id)
     return schemas.Slide.model_validate(slide)
+
+
+@router.get("/slides/{slide_id}/image")
+def get_slide_image(
+    slide_id: uuid.UUID, db: DbSession, user: CurrentUser, storage: StorageDep
+) -> Response:
+    """Render the slide's bounding-box crop from the document PDF as PNG."""
+    slide = db.get(Slide, slide_id)
+    if slide is None:
+        raise HTTPException(status_code=404, detail="Slide not found.")
+    document = get_owned_document(db, user, slide.document_id)
+    if not storage.exists(document.storage_key):
+        raise HTTPException(status_code=404, detail="PDF file not found.")
+    local = storage.local_path(document.storage_key)
+    if local is not None:
+        doc = pymupdf.open(local)
+    else:
+        with storage.open(document.storage_key) as fh:
+            doc = pymupdf.open(stream=fh.read(), filetype="pdf")
+    try:
+        page_idx = slide.page - 1
+        if page_idx < 0 or page_idx >= len(doc):
+            raise HTTPException(status_code=404, detail="Slide page out of range.")
+        page = doc[page_idx]
+        rect = page.rect
+        x0, y0, x1, y1 = slide.bbox
+        clip = pymupdf.Rect(
+            rect.x0 + x0 * rect.width,
+            rect.y0 + y0 * rect.height,
+            rect.x0 + x1 * rect.width,
+            rect.y0 + y1 * rect.height,
+        )
+        clip = clip & rect
+        if clip.is_empty or clip.width <= 1 or clip.height <= 1:
+            clip = rect
+        scale = min(2.5, max(1.0, 960.0 / max(1.0, clip.width)))
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False)
+        png = pix.tobytes("png")
+    finally:
+        doc.close()
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 # -- jobs ----------------------------------------------------------------------------------
@@ -125,7 +183,11 @@ def list_topics(course_id: uuid.UUID, db: DbSession, user: CurrentUser) -> list[
     ]
 
 
-@router.post("/courses/{course_id}/topics/rebuild", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/courses/{course_id}/topics/rebuild",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_requests)],
+)
 def rebuild_topics(
     course_id: uuid.UUID,
     db: DbSession,
@@ -142,7 +204,7 @@ def rebuild_topics(
 # -- search --------------------------------------------------------------------------------
 
 
-@router.get("/courses/{course_id}/search")
+@router.get("/courses/{course_id}/search", dependencies=[Depends(limit_ai_requests)])
 def search(
     course_id: uuid.UUID,
     db: DbSession,

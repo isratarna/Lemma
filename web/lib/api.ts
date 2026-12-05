@@ -25,7 +25,9 @@ import type {
   ExplanationFormat,
   ExplanationSummary,
   GradeName,
+  IssueStatus,
   Mastery,
+  NoteCheckPreviewRequest,
   NoteCheckRequest,
   NoteFeedback,
   NoteFeedbackSummary,
@@ -41,6 +43,8 @@ import type {
   StudyPlan,
   Trends,
   Triage,
+  VerifyRequest,
+  VerifyResult,
 } from "./api-types";
 
 export * from "./api-types";
@@ -528,6 +532,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
       json<Job>("POST", `/documents/${enc(documentId)}/ingest`, o),
     listSlides: (documentId: string, o?: RequestOptions) =>
       json<Slide[]>("GET", `/documents/${enc(documentId)}/slides`, o),
+    fetchSlideImage: async (slideId: string, o?: RequestOptions) => {
+      const res = await request("GET", `/slides/${enc(slideId)}/image`, { accept: "image/png", ...o });
+      return res.blob();
+    },
     getJob: (jobId: string, o?: RequestOptions) => json<Job>("GET", `/jobs/${enc(jobId)}`, o),
     /** Re-queue a failed job (409 unless it failed). */
     retryJob: (jobId: string, o?: RequestOptions) =>
@@ -579,6 +587,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
       json<Job>("POST", `/courses/${enc(courseId)}/answers`, { json: body, ...o }),
     regenerateAnswer: (questionId: string, o?: RequestOptions) =>
       json<Job>("POST", `/questions/${enc(questionId)}/answer`, o),
+    verifyAnswer: (courseId: string, body: VerifyRequest, o?: RequestOptions) =>
+      json<VerifyResult>("POST", `/courses/${enc(courseId)}/verify-answer`, {
+        json: body,
+        noLoginRedirect: true,
+        ...o,
+      }),
 
     getTrends: (courseId: string, o?: RequestOptions) =>
       json<Trends>("GET", `/courses/${enc(courseId)}/trends`, o),
@@ -586,14 +600,24 @@ export function createApiClient(options: ApiClientOptions = {}) {
       json<Backtest>("GET", `/courses/${enc(courseId)}/trends/backtest?k=${k}&mode=rolling`, o),
 
     // -- slide checks and errata -----------------------------------------------------
-    getErrata: (courseId: string, o?: RequestOptions) =>
-      json<Errata>("GET", `/courses/${enc(courseId)}/errata`, o),
+    getErrata: (courseId: string, includeDismissed = false, o?: RequestOptions) =>
+      json<Errata>(
+        "GET",
+        `/courses/${enc(courseId)}/errata${includeDismissed ? "?include_dismissed=true" : ""}`,
+        o,
+      ),
     getErrataMarkdown: (courseId: string, o?: RequestOptions) =>
       text("GET", `/courses/${enc(courseId)}/errata?format=markdown`, o),
     checkSlides: (documentId: string, force = false, o?: RequestOptions) =>
       json<Job>("POST", `/documents/${enc(documentId)}/check-slides${force ? "?force=true" : ""}`, o),
-    updateSlideIssue: (issueId: string, dismissed: boolean, o?: RequestOptions) =>
-      json<SlideIssue>("PATCH", `/slide-issues/${enc(issueId)}`, { json: { dismissed }, ...o }),
+    updateSlideIssue: (
+      issueId: string,
+      update: boolean | { dismissed?: boolean; status?: IssueStatus },
+      o?: RequestOptions,
+    ) => {
+      const body = typeof update === "boolean" ? { dismissed: update } : update;
+      return json<SlideIssue>("PATCH", `/slide-issues/${enc(issueId)}`, { json: body, ...o });
+    },
 
     // -- quizzes ---------------------------------------------------------------------
     createQuiz: (courseId: string, body: QuizCreate, o?: RequestOptions) =>
@@ -636,6 +660,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
     checkNotes: (documentId: string, body: NoteCheckRequest = {}, o?: RequestOptions) =>
       json<Job>("POST", `/documents/${enc(documentId)}/note-check`, {
         json: { pages: body.pages ?? null, sides: body.sides ?? null },
+        ...o,
+      }),
+    previewNoteCheck: (documentId: string, body: NoteCheckPreviewRequest, o?: RequestOptions) =>
+      json<NoteFeedback[]>("POST", `/documents/${enc(documentId)}/note-check/preview`, {
+        json: body,
+        noLoginRedirect: true,
         ...o,
       }),
     listNoteFeedback: (documentId: string, includeDismissed = false, o?: RequestOptions) =>

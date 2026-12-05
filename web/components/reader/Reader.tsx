@@ -5,11 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { courseAccess } from "@/lib/access";
-import { FORBIDDEN_MESSAGE, api, errorMessage, isApiError, type Course, type Document, type Slide } from "@/lib/api";
+import { FORBIDDEN_MESSAGE, api, errorMessage, isApiError, type Course, type Document, type NoteFeedback, type Slide } from "@/lib/api";
 import { useAuth } from "@/lib/auth-state";
 import { parseSlideParam, slidesByPage } from "@/lib/citations";
 import { useElementWidth } from "@/lib/hooks";
-import { checkScope } from "@/lib/feedback";
+import { checkScope, feedbackCounts, groupFeedback } from "@/lib/feedback";
 import { demoCourseIds, useMe } from "@/lib/me";
 import { openPdf } from "@/lib/pdf";
 import { findSlideByNumber, pageSlides, regionScrollTop, type PageSlides } from "@/lib/slides";
@@ -59,6 +59,7 @@ export function Reader({ id }: { id: string }) {
   const auth = useAuth();
   const me = useMe();
   const access = courseAccess(course.data ?? (courseId ? { id: courseId } : null), auth, demoCourseIds(me));
+  const demoPreviewMode = access.demo && access.readOnly;
   // A PPTX upload has no PDF (and page_count 0) until the server has converted it.
   const hasPdf = (meta.data?.page_count ?? 0) > 0;
   const slidesRes = useResource<Slide[]>(meta.data ? `slides:${id}:${meta.data.slide_count}` : null, (signal) =>
@@ -69,7 +70,7 @@ export function Reader({ id }: { id: string }) {
     for (const [page, list] of slidesByPage(slidesRes.data ?? [])) map.set(page, pageSlides(list));
     return map;
   }, [slidesRes.data]);
-  const { notes, status, error: saveError } = useNotesAutosave(id);
+  const { notes, status, error: saveError } = useNotesAutosave(id, { localOnly: demoPreviewMode });
   const notesLoad = useResource<true>(`notes:${id}`, async (signal) => {
     const list = await api.listNotes(id, { signal });
     notes.store.load(list);
@@ -80,7 +81,22 @@ export function Reader({ id }: { id: string }) {
   const [showFeedback, setShowFeedback] = useState(true);
   const [showDismissed, setShowDismissed] = useState(false);
   const feedback = useNoteFeedback(id, showDismissed);
-  const feedbackCites = feedback.items.some((f) => f.slide_ids.length > 0);
+  const [previewItems, setPreviewItems] = useState<NoteFeedback[]>([]);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const effectiveItems = useMemo(
+    () => (demoPreviewMode ? [...feedback.items, ...previewItems] : feedback.items),
+    [demoPreviewMode, feedback.items, previewItems],
+  );
+  const effectiveGroups = useMemo(
+    () => (demoPreviewMode ? groupFeedback(effectiveItems, { includeDismissed: showDismissed }) : feedback.groups),
+    [demoPreviewMode, effectiveItems, showDismissed, feedback.groups],
+  );
+  const effectiveCounts = useMemo(
+    () => (demoPreviewMode ? feedbackCounts(effectiveItems) : feedback.counts),
+    [demoPreviewMode, effectiveItems, feedback.counts],
+  );
+  const feedbackCites = effectiveItems.some((f) => f.slide_ids.length > 0);
   const feedbackIndex = useCourseSlideIndex(courseId, feedbackCites);
   const checkScopeRef = useRef(checkScope(null));
   const { reload: reloadFeedback } = feedback;
@@ -93,9 +109,44 @@ export function Reader({ id }: { id: string }) {
     },
     onDone: () => reloadFeedback(),
   });
+  const runPreviewCheck = async (page: number) => {
+    const left = notes.store.get(page, "left");
+    const right = notes.store.get(page, "right");
+    if (!left.text.trim() && left.strokes.length === 0 && !right.text.trim() && right.strokes.length === 0) {
+      setPreviewError(`Write or draw a note in the left or right margin of page ${page} first.`);
+      return;
+    }
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const next = await api.previewNoteCheck(id, {
+        page,
+        left_text: left.text,
+        right_text: right.text,
+        left_strokes: left.strokes,
+        right_strokes: right.strokes,
+      });
+      setPreviewItems((prev) => [...prev.filter((item) => item.page !== page), ...next]);
+    } catch (e) {
+      setPreviewError(errorMessage(e, "Couldn't check this demo note right now."));
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
   const runCheck = (page: number | null) => {
+    if (demoPreviewMode) {
+      if (page !== null) void runPreviewCheck(page);
+      return;
+    }
     checkScopeRef.current = checkScope(page);
     void checkRunner.start();
+  };
+  const dismissFeedbackItem = (itemId: string, dismissed: boolean) => {
+    if (demoPreviewMode && previewItems.some((f) => f.id === itemId)) {
+      setPreviewItems((prev) => prev.map((f) => (f.id === itemId ? { ...f, dismissed } : f)));
+      return;
+    }
+    void feedback.dismiss(itemId, dismissed);
   };
   // After the pads are edited and saved, ask again which feedback is out of date.
   const feedbackCount = useRef(0);
@@ -103,10 +154,10 @@ export function Reader({ id }: { id: string }) {
     feedbackCount.current = feedback.items.length;
   });
   useEffect(() => {
-    if (status !== "saved" || feedbackCount.current === 0) return;
+    if (demoPreviewMode || status !== "saved" || feedbackCount.current === 0) return;
     const t = window.setTimeout(reloadFeedback, 1200);
     return () => window.clearTimeout(t);
-  }, [status, reloadFeedback]);
+  }, [demoPreviewMode, status, reloadFeedback]);
 
   const pdf = useResource<LoadedPdf>(hasPdf ? `pdf:${id}` : null, async (signal) => {
     const { task, doc } = await openPdf({
@@ -280,16 +331,24 @@ export function Reader({ id }: { id: string }) {
 
   // --- render ---------------------------------------------------------------
   const fatal = meta.error ?? pdf.error;
-  const readOnly = Boolean(notesLoad.error) || access.readOnly;
+  const readOnly = Boolean(notesLoad.error) || (access.readOnly && !demoPreviewMode);
   const checkDisabledReason = !feedback.available
     ? "The note checker isn't available on this server."
-    : access.readOnly
-      ? access.demo
-        ? "Demo courses are read-only, so the checker can't run here. You can still read any feedback. Create your own course to check your notes."
-        : "Sign in to check your notes."
+    : access.readOnly && !demoPreviewMode
+      ? "Sign in to check your notes."
       : notesLoad.error
         ? "Your notes didn't load, so they can't be checked yet."
         : null;
+
+  const insertSampleDemoNote = () => {
+    const sample = "Disjoint events A and B are always independent because they cannot occur together.";
+    const prev = notes.store.get(currentPage, "left");
+    notes.update(currentPage, "left", { text: sample, strokes: prev.strokes });
+    setPreviewError(null);
+    if (layout === "narrow") {
+      setOpenDrawers((d) => new Set(d).add(currentPage));
+    }
+  };
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col">
@@ -315,7 +374,7 @@ export function Reader({ id }: { id: string }) {
               <PageJump current={currentPage} total={numPages} onJump={goToPage} />
             )}
           </div>
-          {!access.readOnly && <InkToolbar value={ink} onChange={setInk} />}
+          {!readOnly && <InkToolbar value={ink} onChange={setInk} />}
           <ZoomControl zoom={zoom} onZoom={changeZoom} />
           {layout === "narrow" && numPages > 0 && (
             <button
@@ -362,14 +421,21 @@ export function Reader({ id }: { id: string }) {
           <NoteCheckerBar
             currentPage={currentPage}
             runner={checkRunner}
-            counts={feedback.counts}
+            counts={effectiveCounts}
             disabledReason={checkDisabledReason}
+            previewMode={demoPreviewMode}
+            previewBusy={previewBusy}
+            onInsertSample={demoPreviewMode ? insertSampleDemoNote : undefined}
             showFeedback={showFeedback}
             onShowFeedback={setShowFeedback}
             showDismissed={showDismissed}
             onShowDismissed={setShowDismissed}
             onCheck={runCheck}
-            error={feedback.dismissError ?? (feedback.error ? errorText(feedback.error, "Couldn't load the checker's feedback.") : null)}
+            error={
+              previewError ??
+              feedback.dismissError ??
+              (feedback.error ? errorText(feedback.error, "Couldn't load the checker's feedback.") : null)
+            }
           />
         )}
       </div>
@@ -427,10 +493,10 @@ export function Reader({ id }: { id: string }) {
                   scrollRoot={scrollRef}
                   slides={byPage.get(n)}
                   flash={flash?.page === n ? flash : null}
-                  feedback={showFeedback ? feedback.groups : undefined}
+                  feedback={showFeedback ? effectiveGroups : undefined}
                   slideIndex={feedbackIndex}
-                  canDismissFeedback={!access.readOnly}
-                  onDismissFeedback={feedback.dismiss}
+                  canDismissFeedback={!access.readOnly || demoPreviewMode}
+                  onDismissFeedback={dismissFeedbackItem}
                 />
               );
             })}

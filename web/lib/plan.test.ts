@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { Topic } from "./api";
 import type { TriageEntry } from "./api-types";
+import { buildSlideIndex, type Deck } from "./citations";
 import {
   blockMastery,
+  buildTopicNotesLinks,
   dayLabel,
   daysBetween,
   formatMinutes,
@@ -189,5 +192,27 @@ describe("points per hour", () => {
     expect(pointsPerHour(0.01)).toBe("1 point");
     expect(pointsPerHour(0)).toBe("0 points");
     expect(pointsPerHour(Number.NaN)).toBe("0 points");
+  });
+});
+
+describe("topic notes links", () => {
+  it("resolves each topic to its earliest slide chapter anchor", () => {
+    const decks = [
+      {
+        document: { id: "d1", course_id: "c1", kind: "slides", filename: "L1.pdf", page_count: 1, status: "ready", progress: 1, error: null, slide_count: 1, created_at: "" },
+        slides: [{ id: "s1", document_id: "d1", page: 1, index_on_page: 0, bbox: [0, 0, 1, 1], number: 1, title: "Intro", text: "a", ocr_used: false }],
+      },
+      {
+        document: { id: "d2", course_id: "c1", kind: "slides", filename: "L2.pdf", page_count: 1, status: "ready", progress: 1, error: null, slide_count: 1, created_at: "" },
+        slides: [{ id: "s2", document_id: "d2", page: 1, index_on_page: 0, bbox: [0, 0, 1, 1], number: 1, title: "Bayes", text: "b", ocr_used: false }],
+      },
+    ] as unknown as Deck[];
+    const topics = [
+      { id: "t1", slide_ids: ["s2"] },
+      { id: "t2", slide_ids: ["missing"] },
+    ] as Pick<Topic, "id" | "slide_ids">[];
+    const links = buildTopicNotesLinks("c1", decks, topics, buildSlideIndex(decks));
+    expect(links.get("t1")).toBe("/courses/c1/notes?chapter=d2#topic-t1");
+    expect(links.get("t2")).toBe("/courses/c1/notes");
   });
 });

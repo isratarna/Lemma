@@ -435,3 +435,21 @@ def test_infinite_and_complex_values():
     assert match("oo", float("inf")) is True
     assert match("1 + 2i", from_computed("1 + 2*i")) is True
     assert match("1 - 2i", from_computed("1 + 2*i")) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "48 choose 22",
+        "48 nCr 22",
+        "binomial(48)",
+        "binomial()",
+        "factorial()",
+        "sin()",
+        "abs()",
+        "1/0",
+    ],
+)
+def test_bad_arity_or_zero_div_raises_parse_error(text):
+    with pytest.raises(AnswerParseError):
+        parse_answer(text)

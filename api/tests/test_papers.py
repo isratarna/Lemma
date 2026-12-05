@@ -463,6 +463,9 @@ def test_check_slides_flags_errata(client: TestClient) -> None:
     assert issue["filename"] == "week4.pdf"
     assert issue["computed"].startswith("0.135")
     assert 0 < issue["confidence"] <= 1
+    assert issue["status"] == "open"
+    assert issue["program"] is not None
+    assert issue["output"] is not None
 
     errata = client.get(f"/courses/{pc.course_id}/errata").json()
     assert [i["id"] for i in errata["items"]] == [issue["id"]]
@@ -493,6 +496,45 @@ def test_check_slides_flags_errata(client: TestClient) -> None:
 
     # Past papers are not slide decks.
     assert client.post(f"/documents/{pc.paper['id']}/check-slides").status_code == 422
+
+
+def test_slide_issue_confirm_and_dismiss_status(client: TestClient) -> None:
+    def _claims(_s: str, _p: str) -> dict:
+        return {
+            "claims": [
+                {
+                    "claim": "Mean 0.5",
+                    "stated_value": "0.5",
+                    "inputs": ["lambda = 2"],
+                    "question": "What is P(X >= 1)?",
+                }
+            ]
+        }
+
+    pc = course_with_paper(
+        client, responders={"ExtractedClaims": _claims, "SolutionProgram": program}
+    )
+    client.app.state.services.verifier_sandbox = JsonSandbox(0.1353352832)
+    deck = upload(client, pc.course, pdfgen.deck(ERRATUM_SLIDES), filename="week4.pdf")
+    client.post(f"/documents/{deck['id']}/check-slides")
+    [issue] = client.get(f"/documents/{deck['id']}/slide-issues").json()["issues"]
+
+    confirmed = client.patch(f"/slide-issues/{issue['id']}", json={"status": "confirmed"})
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "confirmed"
+    assert confirmed.json()["dismissed"] is False
+    assert [i["status"] for i in client.get(f"/courses/{pc.course_id}/errata").json()["items"]] == [
+        "confirmed"
+    ]
+
+    dismissed = client.patch(f"/slide-issues/{issue['id']}", json={"status": "dismissed"})
+    assert dismissed.status_code == 200
+    assert dismissed.json()["dismissed"] is True
+    assert client.get(f"/courses/{pc.course_id}/errata").json()["items"] == []
+    with_dis = client.get(
+        f"/courses/{pc.course_id}/errata", params={"include_dismissed": True}
+    ).json()
+    assert [i["status"] for i in with_dis["items"]] == ["dismissed"]
 
 
 # -- scoping -------------------------------------------------------------------------------

@@ -21,6 +21,9 @@ from app.auth.tokens import AuthError, AuthUnavailable, JwksCache, TokenVerifier
 from app.auth.users import PLACEHOLDER_DOMAIN
 from app.config import Settings
 from app.models import Course, User
+from app.papers.verifying import assert_safe_verifier_sandbox, sandbox_for
+from app.verifier import SandboxError
+from app.verifier.config import get_verifier_settings
 
 from . import pdfgen
 
@@ -650,6 +653,37 @@ def test_anonymous_writes_elsewhere_need_sign_in(demo: Demo) -> None:
     assert res.status_code == 401
     res = client.post(f"/courses/{demo.private_course_id}/topics/rebuild")
     assert res.status_code == 401
+    assert (
+        client.post(
+            f"/courses/{demo.private_course_id}/verify-answer",
+            json={"question": "q", "answer": "1"},
+        ).status_code
+        == 401
+    )
+
+
+def test_demo_anonymous_stateless_verify_and_note_preview(demo: Demo) -> None:
+    client = demo.app.client
+    verify_res = client.post(
+        f"/courses/{demo.course_id}/verify-answer",
+        json={"question": "What is Bayes rule?", "answer": "by proof"},
+        headers={"Origin": ORIGIN},
+    )
+    assert verify_res.status_code == 200, verify_res.text
+    assert verify_res.json()["verdict"] in ("agrees", "disagrees", "unverifiable")
+    assert verify_res.headers["access-control-allow-origin"] == ORIGIN
+
+    preview_res = client.post(
+        f"/documents/{demo.doc_id}/note-check/preview",
+        json={"page": 1, "left_text": "Bayes theorem relates conditionals"},
+        headers={"Origin": ORIGIN},
+    )
+    assert preview_res.status_code == 200, preview_res.text
+    assert isinstance(preview_res.json(), list)
+    # Neither demo margin_notes nor persistent note_feedback were altered.
+    notes = client.get(f"/documents/{demo.doc_id}/notes").json()
+    assert [n["text"] for n in notes] == ["remember Bayes"]
+    assert client.get(f"/documents/{demo.doc_id}/note-feedback").json() == []
 
 
 def test_no_demo_means_anonymous_is_401(sb: AuthApp) -> None:
@@ -670,3 +704,49 @@ def test_demo_in_dev_mode(client: TestClient, settings: Settings) -> None:
     assert client.get(f"/courses/{course_id}/documents").json() == []
     res = client.post(f"/courses/{course_id}/topics/rebuild")
     assert res.status_code == 403
+
+
+def test_demo_only_blocks_uploads_and_course_creation_even_for_owner(
+    client: TestClient, settings: Settings
+) -> None:
+    course = client.post("/courses", json={"title": "Course"}).json()
+    cid = course["id"]
+    settings.demo_only = True
+    assert client.post("/courses", json={"title": "New"}).status_code == 403
+    upload = client.post(
+        f"/courses/{cid}/documents",
+        data={"kind": "slides"},
+        files={"file": ("deck.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")},
+    )
+    assert upload.status_code == 403
+    assert client.get(f"/courses/{cid}").status_code == 200
+    verify = client.post(f"/courses/{cid}/verify-answer", json={"question": "q", "answer": "prose"})
+    assert verify.status_code == 200
+
+
+def test_production_refuses_local_verifier_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    get_verifier_settings.cache_clear()
+    monkeypatch.setenv("VERIFIER_SANDBOX", "local")
+    get_verifier_settings.cache_clear()
+    prod_on = Settings(
+        environment="production",
+        auth_mode="supabase",
+        supabase_url=SUPABASE_URL,
+        database_url="postgresql://x/y",
+        verifier_enabled=True,
+    )
+    with pytest.raises(SandboxError, match="LocalSubprocessSandbox"):
+        assert_safe_verifier_sandbox(prod_on)
+
+    # Disabled verifier or docker sandbox is allowed in production.
+    assert_safe_verifier_sandbox(prod_on.model_copy(update={"verifier_enabled": False}))
+    monkeypatch.setenv("VERIFIER_SANDBOX", "docker")
+    get_verifier_settings.cache_clear()
+    assert_safe_verifier_sandbox(prod_on)
+
+    monkeypatch.setenv("VERIFIER_SANDBOX", "local")
+    get_verifier_settings.cache_clear()
+    fake_services = type("S", (), {"settings": prod_on})()
+    with pytest.raises(SandboxError, match="LocalSubprocessSandbox"):
+        sandbox_for(fake_services)
+    get_verifier_settings.cache_clear()

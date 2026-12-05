@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app import schemas
 from app.db import DbSession
-from app.deps import CurrentUser, get_owned_course
+from app.deps import CurrentUser, get_owned_course, require_writes_enabled
 from app.models import Course
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -13,6 +13,7 @@ router = APIRouter(prefix="/courses", tags=["courses"])
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_course(body: schemas.CourseCreate, db: DbSession, user: CurrentUser) -> schemas.Course:
+    require_writes_enabled(user)
     course = Course(user_id=user.id, title=body.title, description=body.description or None)
     db.add(course)
     db.commit()

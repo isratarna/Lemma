@@ -6,7 +6,14 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 DocumentKind = Literal["slides", "past_paper"]
 # Kinds a stored document can have: uploads, plus PDFs the app generates (app.explain).
@@ -329,6 +336,10 @@ class ReferenceAnswer(BaseModel):
     corrected_answer: str | None
     # What quizzes grade against: corrected_answer, else final_answer.
     grading_answer: str | None
+    program: str | None = None
+    output: str | None = None
+    method: str | None = None
+    attempts: int | None = None
     model: str
     created_at: datetime
 
@@ -518,14 +529,24 @@ class SlideIssue(BaseModel):
     explanation: str
     confidence: float
     inputs: list[str]
+    status: Literal["open", "confirmed", "dismissed"] = "open"
     dismissed: bool
+    program: str | None = None
+    output: str | None = None
     created_at: datetime
 
 
 class SlideIssueUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    dismissed: bool
+    dismissed: bool | None = None
+    status: Literal["open", "confirmed", "dismissed"] | None = None
+
+    @model_validator(mode="after")
+    def _has_update(self) -> "SlideIssueUpdate":
+        if self.dismissed is None and self.status is None:
+            raise ValueError("Provide dismissed or status")
+        return self
 
 
 class SlideIssues(BaseModel):
@@ -895,6 +916,18 @@ class NoteCheckRequest(BaseModel):
     sides: Annotated[list[Side], Field(max_length=2)] | None = None
 
 
+class NoteCheckPreviewRequest(BaseModel):
+    """Ephemeral one-page check for demo/read-only preview (writes nothing)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    page: Annotated[int, Field(ge=1)]
+    left_text: Annotated[str, Field(max_length=MAX_NOTE_TEXT_CHARS)] = ""
+    right_text: Annotated[str, Field(max_length=MAX_NOTE_TEXT_CHARS)] = ""
+    left_strokes: Annotated[list[Stroke], Field(max_length=MAX_STROKES)] = []
+    right_strokes: Annotated[list[Stroke], Field(max_length=MAX_STROKES)] = []
+
+
 class NoteFeedback(ORMModel):
     id: uuid.UUID
     document_id: uuid.UUID
@@ -955,6 +988,10 @@ class VerifyResult(BaseModel):
     corrected_answer: str | None = None
     solutions_agree: bool | None = None
     duration_ms: int | None = None
+    program: str | None = None
+    output: str | None = None
+    method: str | None = None
+    attempts: int | None = None
 
 
 # -- slide explanations (app.explain) ----------------------------------------------------

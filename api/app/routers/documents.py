@@ -5,8 +5,17 @@ from collections.abc import Iterator
 from pathlib import PurePath
 from typing import Annotated, BinaryIO, Literal
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pypdf import PdfReader
 from sqlalchemy import select
 
@@ -23,6 +32,7 @@ from app.deps import (
 from app.ingest.jobs import enqueue_ingest
 from app.ingest.pptx import PPTX_CONTENT_TYPE, needs_conversion, source_key
 from app.models import Document
+from app.storage import Storage
 
 log = logging.getLogger(__name__)
 
@@ -161,6 +171,77 @@ def _ascii_filename(name: str) -> str:
     return "".join(ch if ch.isascii() and ch not in '"\\' else "_" for ch in name)
 
 
+def _parse_byte_range(header: str, total: int) -> tuple[int, int] | None:
+    """Parse one RFC 9110 byte range header against ``total`` bytes, or None if invalid."""
+    if total <= 0:
+        return None
+    spec = header.strip()
+    if not spec.lower().startswith("bytes="):
+        return None
+    part = spec[6:].strip()
+    if "," in part or "-" not in part:
+        return None
+    start_s, _, end_s = part.partition("-")
+    try:
+        if not start_s:
+            suffix = int(end_s)
+            if suffix <= 0:
+                return None
+            return max(0, total - suffix), total - 1
+        start = int(start_s)
+        end = total - 1 if not end_s else int(end_s)
+    except ValueError:
+        return None
+    if start < 0 or end < start or start >= total:
+        return None
+    return start, min(end, total - 1)
+
+
+def _serve_remote_file(
+    document: Document,
+    filename: str,
+    request: Request,
+    storage: Storage,
+    headers: dict[str, str],
+) -> StreamingResponse | Response:
+    disposition = f'inline; filename="{_ascii_filename(filename)}"'
+    range_header = request.headers.get("range")
+    size_fn = getattr(storage, "size", None)
+    open_range_fn = getattr(storage, "open_range", None)
+    if range_header and callable(size_fn) and callable(open_range_fn):
+        total = size_fn(document.storage_key)
+        if total is None:
+            total = document.size_bytes
+        parsed = _parse_byte_range(range_header, total) if total else None
+        if total is not None and total > 0 and parsed is None:
+            return Response(
+                status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE,
+                headers={"Content-Range": f"bytes */{total}", "Accept-Ranges": "bytes"},
+            )
+        if parsed is not None:
+            start, end = parsed
+            return StreamingResponse(
+                open_range_fn(document.storage_key, start, end),
+                status_code=status.HTTP_206_PARTIAL_CONTENT,
+                media_type="application/pdf",
+                headers=headers
+                | {
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": f"bytes {start}-{end}/{total}",
+                    "Content-Length": str(end - start + 1),
+                    "Content-Disposition": disposition,
+                },
+            )
+    extra_headers = {"Content-Disposition": disposition}
+    if callable(open_range_fn):
+        extra_headers["Accept-Ranges"] = "bytes"
+    return StreamingResponse(
+        _iter_blob(storage.open(document.storage_key)),
+        media_type="application/pdf",
+        headers=headers | extra_headers,
+    )
+
+
 def make_router(settings: Settings) -> APIRouter:
     router = APIRouter(tags=["documents"])
 
@@ -254,8 +335,12 @@ def make_router(settings: Settings) -> APIRouter:
         },
     )
     def get_document_file(
-        document_id: uuid.UUID, db: DbSession, user: CurrentUser, storage: StorageDep
-    ) -> FileResponse | StreamingResponse:
+        document_id: uuid.UUID,
+        request: Request,
+        db: DbSession,
+        user: CurrentUser,
+        storage: StorageDep,
+    ) -> FileResponse | StreamingResponse | Response:
         """The PDF (for a PPTX upload, the converted PDF)."""
         document = get_owned_document(db, user, document_id)
         if not storage.exists(document.storage_key):
@@ -283,12 +368,6 @@ def make_router(settings: Settings) -> APIRouter:
                 content_disposition_type="inline",
                 headers=headers,
             )
-        # Remote storage (Supabase): no local file, so no Range support; stream it.
-        return StreamingResponse(
-            _iter_blob(storage.open(document.storage_key)),
-            media_type="application/pdf",
-            headers=headers
-            | {"Content-Disposition": f'inline; filename="{_ascii_filename(filename)}"'},
-        )
+        return _serve_remote_file(document, filename, request, storage, headers)
 
     return router
